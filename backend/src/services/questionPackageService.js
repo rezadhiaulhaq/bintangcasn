@@ -2,6 +2,7 @@ const { Op } = require('sequelize');
 const crypto = require('crypto');
 const {
   sequelize,
+  ExamBatch,
   QuestionCategory,
   Question,
   ExamPackage,
@@ -70,22 +71,41 @@ async function pickQuestionsForCategory(categoryCode, count, tx) {
 }
 
 async function generateOrGetPackageForBatch(batchId, period, tx) {
+  // Lock batch row so simultaneous exam starts cannot generate duplicate packages
+  await ExamBatch.findByPk(batchId, { transaction: tx, lock: tx.LOCK.UPDATE });
+
   const existing = await ExamPackage.findOne({
     where: { batch_id: batchId, is_active: true },
     transaction: tx,
   });
   if (existing) return existing;
 
-  const twkCount = period?.twk_count || 30;
-  const tiuCount = period?.tiu_count || 35;
-  const tkpCount = period?.tkp_count || 45;
+  let orderedQuestions = [];
+  if (
+    period &&
+    period.exam_type !== 'CPNS_SKD' &&
+    Array.isArray(period.category_configs_json) &&
+    period.category_configs_json.length > 0
+  ) {
+    for (const cfg of period.category_configs_json) {
+      const cnt = Number(cfg.count || 0);
+      if (cnt > 0 && cfg.code) {
+        const picked = await pickQuestionsForCategory(cfg.code, cnt, tx);
+        orderedQuestions.push(...picked);
+      }
+    }
+  } else {
+    const twkCount = period?.twk_count || 30;
+    const tiuCount = period?.tiu_count || 35;
+    const tkpCount = period?.tkp_count || 45;
 
-  const twkQs = await pickQuestionsForCategory('TWK', twkCount, tx);
-  const tiuQs = await pickQuestionsForCategory('TIU', tiuCount, tx);
-  const tkpQs = await pickQuestionsForCategory('TKP', tkpCount, tx);
+    const twkQs = await pickQuestionsForCategory('TWK', twkCount, tx);
+    const tiuQs = await pickQuestionsForCategory('TIU', tiuCount, tx);
+    const tkpQs = await pickQuestionsForCategory('TKP', tkpCount, tx);
 
-  // Standard CAT BKN order groups TWK -> TIU -> TKP while randomizing within each section
-  const orderedQuestions = [...twkQs, ...tiuQs, ...tkpQs];
+    // Standard CAT BKN order groups TWK -> TIU -> TKP while randomizing within each section
+    orderedQuestions = [...twkQs, ...tiuQs, ...tkpQs];
+  }
 
   const pkg = await ExamPackage.create(
     {

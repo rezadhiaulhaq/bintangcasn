@@ -61,6 +61,9 @@ async function sendMail({ to, subject, title, bodyHtml }) {
 
 async function sendVerificationEmail(user, token) {
   const verifyUrl = `${env.appUrl}/verify-email?token=${token}`;
+  if (env.nodeEnv !== 'production' && !env.smtp.user) {
+    console.log(`[MAIL DEV] Verify URL: ${verifyUrl}`);
+  }
   return sendMail({
     to: user.email,
     subject: 'Verifikasi Email - Platform Tryout CPNS 2026–2027',

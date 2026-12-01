@@ -12,6 +12,8 @@ const questionRoutes = require('./routes/questionRoutes');
 const examRoutes = require('./routes/examRoutes');
 const rankingRoutes = require('./routes/rankingRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const notificationRoutes = require('./routes/notificationRoutes');
+const drillingRoutes = require('./routes/drillingRoutes');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -42,6 +44,8 @@ app.use('/api/admin/questions', questionRoutes);
 app.use('/api/exams', examRoutes);
 app.use('/api/rankings', rankingRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/notifications', notificationRoutes);
+app.use('/api/drilling', drillingRoutes);
 
 app.use((err, req, res, next) => {
   console.error('Unhandled error:', err.message);

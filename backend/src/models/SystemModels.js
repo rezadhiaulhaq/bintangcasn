@@ -24,6 +24,7 @@ const Notification = sequelize.define('Notification', {
   title: { type: DataTypes.STRING(150), allowNull: false },
   message: { type: DataTypes.TEXT, allowNull: false },
   type: { type: DataTypes.ENUM('INFO', 'SUCCESS', 'WARNING', 'ERROR'), defaultValue: 'INFO' },
+  link_url: { type: DataTypes.STRING(255), allowNull: true },
   is_read: { type: DataTypes.BOOLEAN, defaultValue: false },
 }, {
   tableName: 'notifications',
@@ -50,9 +51,27 @@ const AuditLog = sequelize.define('AuditLog', {
   indexes: [{ fields: ['user_id'] }, { fields: ['action'] }, { fields: ['created_at'] }],
 });
 
+const Voucher = sequelize.define('Voucher', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  code: { type: DataTypes.STRING(40), allowNull: false, unique: true },
+  description: { type: DataTypes.STRING(255), allowNull: true },
+  discount_type: { type: DataTypes.ENUM('FIXED', 'PERCENT'), allowNull: false, defaultValue: 'FIXED' },
+  discount_value: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  max_uses: { type: DataTypes.INTEGER, allowNull: true },
+  used_count: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  min_purchase: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  valid_from: { type: DataTypes.DATEONLY, allowNull: true },
+  valid_until: { type: DataTypes.DATEONLY, allowNull: true },
+  is_active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
+}, {
+  tableName: 'vouchers',
+  indexes: [{ unique: true, fields: ['code'] }, { fields: ['is_active'] }],
+});
+
 module.exports = {
   RankingSnapshot,
   Notification,
   SystemSetting,
   AuditLog,
+  Voucher,
 };

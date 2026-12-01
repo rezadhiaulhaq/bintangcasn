@@ -16,8 +16,6 @@ async function getPeriods(req, res) {
 
 async function getBatches(req, res) {
   try {
-    await batchService.releaseExpiredReservations(req.app.get('io'));
-
     const { date, period_id } = req.query;
     const where = {};
     if (date) where.exam_date = date;
@@ -25,7 +23,13 @@ async function getBatches(req, res) {
 
     const batches = await ExamBatch.findAll({
       where,
-      include: [{ model: ExamPeriod, as: 'period', attributes: ['id', 'name', 'year', 'duration_minutes', 'price'] }],
+      include: [
+        {
+          model: ExamPeriod,
+          as: 'period',
+          attributes: ['id', 'name', 'year', 'duration_minutes', 'price', 'is_free', 'exam_type', 'formation_tracks_json'],
+        },
+      ],
       order: [
         ['exam_date', 'ASC'],
         ['batch_number', 'ASC'],
@@ -51,19 +55,57 @@ async function getBatchDetail(req, res) {
   }
 }
 
+async function validateVoucher(req, res) {
+  try {
+    const batch = await ExamBatch.findByPk(req.params.id, {
+      include: [{ model: ExamPeriod, as: 'period' }],
+    });
+    if (!batch) return res.status(404).json({ success: false, message: 'Batch tidak ditemukan.' });
+    if (batch.is_free || batch.period?.is_free) {
+      return res.json({
+        success: true,
+        data: { base_amount: 0, discount_amount: 0, final_amount: 0, code: null, is_free: true },
+      });
+    }
+    const baseAmount = batch.price ?? batch.period?.price ?? 25000;
+    const result = await batchService.evaluateVoucher(req.body.code, baseAmount);
+    return res.json({
+      success: true,
+      data: {
+        code: result.voucher.code,
+        description: result.voucher.description,
+        discount_type: result.voucher.discount_type,
+        discount_value: result.voucher.discount_value,
+        base_amount: baseAmount,
+        discount_amount: result.discountAmount,
+        final_amount: result.finalBaseAmount,
+      },
+    });
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({
+      success: false,
+      message: err.message || 'Voucher tidak valid.',
+    });
+  }
+}
+
 async function registerBatch(req, res) {
   try {
     const io = req.app.get('io');
     const result = await batchService.registerForBatch({
       userId: req.user.id,
       batchId: req.params.id,
+      formationTrack: req.body?.formation_track || 'UMUM',
+      voucherCode: req.body?.voucher_code || null,
       io,
       ipAddress: req.ip,
     });
 
     return res.status(201).json({
       success: true,
-      message: 'Slot batch berhasil direservasi. Silakan selesaikan pembayaran QRIS sebelum batas waktu berakhir.',
+      message: result.autoApproved
+        ? 'Pendaftaran berhasil dan langsung aktif! Anda dapat masuk ruang ujian sesuai jadwal.'
+        : 'Slot batch berhasil direservasi. Silakan selesaikan pembayaran QRIS sebelum batas waktu berakhir.',
       data: result,
     });
   } catch (err) {
@@ -77,8 +119,6 @@ async function registerBatch(req, res) {
 
 async function myRegistrations(req, res) {
   try {
-    await batchService.releaseExpiredReservations(req.app.get('io'));
-
     const regs = await BatchRegistration.findAll({
       where: { user_id: req.user.id },
       include: [
@@ -99,6 +139,7 @@ module.exports = {
   getPeriods,
   getBatches,
   getBatchDetail,
+  validateVoucher,
   registerBatch,
   myRegistrations,
 };

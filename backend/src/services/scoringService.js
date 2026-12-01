@@ -1,5 +1,6 @@
 const {
   sequelize,
+  BatchRegistration,
   ExamAttempt,
   ExamAnswer,
   ExamPackageQuestion,
@@ -9,7 +10,12 @@ const {
   ExamBatch,
   ExamPeriod,
   ExamResult,
+  ExamResultCategory,
 } = require('../models');
+const { evaluatePassingGrade } = require('../utils/formationTracks');
+const { createNotification } = require('./notificationService');
+
+const WEIGHTED_CATEGORY_CODES = new Set(['TKP', 'MANAJERIAL', 'SOSIOKULTURAL', 'WAWANCARA']);
 
 async function finalizeAndScoreAttempt({ attemptId, autoSubmitted = false, io = null, tx: externalTx = null }) {
   const tx = externalTx || (await sequelize.transaction());
@@ -63,14 +69,35 @@ async function finalizeAndScoreAttempt({ attemptId, autoSubmitted = false, io = 
     let twkScore = 0;
     let tiuScore = 0;
     let tkpScore = 0;
+    let totalScore = 0;
     let correctCount = 0;
     let wrongCount = 0;
     let unansweredCount = 0;
+    const answerUpdates = [];
+    const catScoresMap = new Map();
 
     for (const pq of pkgQuestions) {
       const q = pq.question;
       const catCode = q.category.code;
+      const catName = q.category.name || catCode;
+      const isWeighted = WEIGHTED_CATEGORY_CODES.has(catCode);
       const ans = answerByQuestionId[q.id];
+
+      if (!catScoresMap.has(catCode)) {
+        catScoresMap.set(catCode, {
+          category_code: catCode,
+          category_name: catName,
+          question_count: 0,
+          score: 0,
+          max_score: 0,
+        });
+      }
+      const catStat = catScoresMap.get(catCode);
+      catStat.question_count += 1;
+      const qMaxWeight = isWeighted
+        ? Math.max(4, ...q.options.map((o) => Number(o.weight || 0)))
+        : 5;
+      catStat.max_score += qMaxWeight;
 
       if (!ans || !ans.selected_option) {
         unansweredCount++;
@@ -80,10 +107,10 @@ async function finalizeAndScoreAttempt({ attemptId, autoSubmitted = false, io = 
       const selectedOptObj = q.options.find((o) => o.option_label === ans.selected_option);
       let awarded = 0;
 
-      if (catCode === 'TKP') {
+      if (isWeighted) {
         awarded = selectedOptObj ? Number(selectedOptObj.weight || 0) : 0;
-        tkpScore += awarded;
-        if (awarded === 5) correctCount++;
+        if (catCode === 'TKP') tkpScore += awarded;
+        if (awarded === qMaxWeight) correctCount++;
         else wrongCount++;
       } else {
         const isCorrect = selectedOptObj ? Boolean(selectedOptObj.is_correct) : false;
@@ -94,20 +121,67 @@ async function finalizeAndScoreAttempt({ attemptId, autoSubmitted = false, io = 
         else wrongCount++;
       }
 
-      await ans.update({ score_awarded: awarded }, { transaction: tx });
+      catStat.score += awarded;
+      totalScore += awarded;
+
+      answerUpdates.push({
+        id: ans.id,
+        attempt_id: ans.attempt_id,
+        question_id: ans.question_id,
+        score_awarded: awarded,
+      });
     }
 
-    const totalScore = twkScore + tiuScore + tkpScore;
+    if (answerUpdates.length > 0) {
+      await ExamAnswer.bulkCreate(answerUpdates, {
+        updateOnDuplicate: ['score_awarded'],
+        transaction: tx,
+      });
+    }
+
     const submittedAt = new Date();
     const completionSeconds = Math.max(
       1,
       Math.floor((submittedAt.getTime() - new Date(attempt.started_at).getTime()) / 1000)
     );
 
-    const passedTwk = twkScore >= (period?.passing_grade_twk ?? 65);
-    const passedTiu = tiuScore >= (period?.passing_grade_tiu ?? 80);
-    const passedTkp = tkpScore >= (period?.passing_grade_tkp ?? 166);
-    const passedAll = passedTwk && passedTiu && passedTkp;
+    const registration = await BatchRegistration.findByPk(attempt.registration_id, {
+      attributes: ['id', 'formation_track'],
+      transaction: tx,
+    });
+
+    let passedTwk = false;
+    let passedTiu = false;
+    let passedTkp = false;
+    let passedAll = false;
+    let pgThresholds = {};
+
+    if (!period || period.exam_type === 'CPNS_SKD') {
+      const pgEval = evaluatePassingGrade({
+        twkScore,
+        tiuScore,
+        tkpScore,
+        period,
+        formationTrack: registration?.formation_track || 'UMUM',
+      });
+      passedTwk = pgEval.passedTwk;
+      passedTiu = pgEval.passedTiu;
+      passedTkp = pgEval.passedTkp;
+      passedAll = pgEval.passedAll;
+      pgThresholds = {
+        TWK: pgEval.thresholds.twk,
+        TIU: pgEval.thresholds.tiu,
+        TKP: pgEval.thresholds.tkp,
+      };
+    } else {
+      const cfgs = Array.isArray(period.category_configs_json) ? period.category_configs_json : [];
+      cfgs.forEach((c) => {
+        if (c?.code) pgThresholds[c.code] = Number(c.passing_grade || 0);
+      });
+      passedAll = Array.from(catScoresMap.values()).every(
+        (c) => c.score >= (pgThresholds[c.category_code] ?? 0)
+      );
+    }
 
     const newStatus = attempt.is_flagged
       ? 'FLAGGED'
@@ -146,7 +220,33 @@ async function finalizeAndScoreAttempt({ attemptId, autoSubmitted = false, io = 
       { transaction: tx }
     );
 
+    const categoryRows = Array.from(catScoresMap.values()).map((c) => {
+      const pg = pgThresholds[c.category_code] ?? 0;
+      return {
+        result_id: result.id,
+        category_code: c.category_code,
+        category_name: c.category_name,
+        question_count: c.question_count,
+        score: c.score,
+        max_score: c.max_score,
+        passing_grade: pg,
+        passed: c.score >= pg,
+      };
+    });
+    if (categoryRows.length > 0) {
+      await ExamResultCategory.bulkCreate(categoryRows, { transaction: tx });
+    }
+
     if (manageTx) await tx.commit();
+
+    createNotification({
+      userId: attempt.user_id,
+      title: 'Hasil Ujian CAT Tersedia',
+      message: `${batch.name}: Total skor Anda ${totalScore}.`,
+      type: passedAll ? 'SUCCESS' : 'INFO',
+      linkUrl: `/exam/result/${attempt.id}`,
+      io,
+    }).catch(() => {});
 
     if (io) {
       io.to(`batch:${attempt.batch_id}`).emit('ranking:updated', {

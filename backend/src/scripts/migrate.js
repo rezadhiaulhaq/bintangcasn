@@ -1,4 +1,13 @@
-const { sequelize } = require('../models');
+const { DataTypes } = require('sequelize');
+const { sequelize, QuestionCategory, SystemSetting } = require('../models');
+
+async function ensureColumn(queryInterface, tableName, columnName, definition) {
+  const desc = await queryInterface.describeTable(tableName);
+  if (!desc[columnName]) {
+    await queryInterface.addColumn(tableName, columnName, definition);
+    console.log(`Added column ${tableName}.${columnName}`);
+  }
+}
 
 async function migrate() {
   try {
@@ -6,7 +15,149 @@ async function migrate() {
     await sequelize.authenticate();
     console.log('Syncing all models to database...');
     await sequelize.sync({ alter: false });
-    console.log('Migration completed successfully (all tables created/verified).');
+
+    const qi = sequelize.getQueryInterface();
+    await ensureColumn(qi, 'questions', 'image_url', {
+      type: DataTypes.STRING(255),
+      allowNull: true,
+    });
+    await ensureColumn(qi, 'questions', 'video_url', {
+      type: DataTypes.STRING(255),
+      allowNull: true,
+    });
+    await ensureColumn(qi, 'question_options', 'image_url', {
+      type: DataTypes.STRING(255),
+      allowNull: true,
+    });
+    await ensureColumn(qi, 'exam_answers', 'time_spent_seconds', {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 0,
+    });
+    await ensureColumn(qi, 'notifications', 'link_url', {
+      type: DataTypes.STRING(255),
+      allowNull: true,
+    });
+    await ensureColumn(qi, 'exam_periods', 'is_free', {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    });
+    await ensureColumn(qi, 'exam_periods', 'exam_type', {
+      type: DataTypes.ENUM('CPNS_SKD', 'CPNS_SKB', 'PPPK'),
+      allowNull: false,
+      defaultValue: 'CPNS_SKD',
+    });
+    await ensureColumn(qi, 'exam_periods', 'category_configs_json', {
+      type: DataTypes.JSON,
+      allowNull: true,
+    });
+    await ensureColumn(qi, 'exam_periods', 'formation_tracks_json', {
+      type: DataTypes.JSON,
+      allowNull: true,
+    });
+    await ensureColumn(qi, 'exam_batches', 'is_free', {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    });
+    await ensureColumn(qi, 'exam_batches', 'schedule_mode', {
+      type: DataTypes.ENUM('FIXED', 'FLEXIBLE'),
+      allowNull: false,
+      defaultValue: 'FIXED',
+    });
+    await ensureColumn(qi, 'exam_batches', 'reminder_sent', {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    });
+    await ensureColumn(qi, 'batch_registrations', 'formation_track', {
+      type: DataTypes.STRING(40),
+      allowNull: false,
+      defaultValue: 'UMUM',
+    });
+    await ensureColumn(qi, 'payments', 'discount_amount', {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 0,
+    });
+    await ensureColumn(qi, 'payments', 'voucher_id', {
+      type: DataTypes.UUID,
+      allowNull: true,
+    });
+    await ensureColumn(qi, 'payments', 'voucher_code', {
+      type: DataTypes.STRING(40),
+      allowNull: true,
+    });
+    await ensureColumn(qi, 'payments', 'payment_method', {
+      type: DataTypes.STRING(30),
+      allowNull: false,
+      defaultValue: 'MANUAL_QRIS',
+    });
+    await ensureColumn(qi, 'payments', 'gateway_provider', {
+      type: DataTypes.STRING(30),
+      allowNull: true,
+    });
+    await ensureColumn(qi, 'payments', 'gateway_reference', {
+      type: DataTypes.STRING(120),
+      allowNull: true,
+    });
+    await ensureColumn(qi, 'payments', 'gateway_checkout_url', {
+      type: DataTypes.STRING(255),
+      allowNull: true,
+    });
+    await ensureColumn(qi, 'payments', 'gateway_raw_json', {
+      type: DataTypes.JSON,
+      allowNull: true,
+    });
+
+    // Generalize question_categories.code from ENUM to VARCHAR(30) for Full CASN (PPPK & SKB)
+    const qCatDesc = await qi.describeTable('question_categories');
+    if (qCatDesc.code && String(qCatDesc.code.type || '').toLowerCase().includes('enum')) {
+      await sequelize.query('ALTER TABLE question_categories MODIFY COLUMN code VARCHAR(30) NOT NULL');
+      console.log('Expanded question_categories.code to VARCHAR(30)');
+    }
+
+    const extraCategories = [
+      { code: 'TEKNIS', name: 'Kompetensi Teknis (PPPK)', description: 'Uji kompetensi bidang teknis jabatan PPPK' },
+      { code: 'MANAJERIAL', name: 'Kompetensi Manajerial (PPPK)', description: 'Integritas, kerjasama, komunikasi, dan pengambilan keputusan (bobot 1-4)' },
+      { code: 'SOSIOKULTURAL', name: 'Kompetensi Sosial Kultural (PPPK)', description: 'Kepekaan terhadap keberagaman dan perekat bangsa (bobot 1-4)' },
+      { code: 'WAWANCARA', name: 'Wawancara Berbasis Komputer (PPPK)', description: 'Penilaian integritas dan moralitas (bobot 1-4)' },
+      { code: 'SKB', name: 'Seleksi Kompetensi Bidang (SKB CPNS)', description: 'Materi substansi jabatan fungsional/pelaksana CPNS' },
+    ];
+    for (const c of extraCategories) {
+      await QuestionCategory.findOrCreate({ where: { code: c.code }, defaults: c });
+    }
+
+    const defaultP3Settings = [
+      ['payment_gateway_enabled', 'true', 'Aktifkan pembayaran otomatis via Payment Gateway'],
+      ['payment_gateway_provider', 'SANDBOX_SIMULATOR', 'Provider Payment Gateway: SANDBOX_SIMULATOR, MIDTRANS, TRIPAY, XENDIT'],
+      ['payment_gateway_webhook_secret', 'dev_gateway_webhook_secret', 'Webhook signature secret'],
+      ['wa_gateway_enabled', 'false', 'Aktifkan pengiriman pesan WhatsApp otomatis'],
+      ['wa_gateway_provider', 'LOG_ONLY', 'Provider WA Gateway: LOG_ONLY, FONNTE, WABLAS, CUSTOM_WEBHOOK'],
+      ['wa_gateway_url', '', 'Endpoint URL API WA Gateway'],
+      ['wa_gateway_token', '', 'API Token WA Gateway'],
+      ['admin_whatsapp', '6281234567890', 'Nomor WhatsApp Admin untuk konfirmasi transfer peserta'],
+    ];
+    for (const [k, v, d] of defaultP3Settings) {
+      await SystemSetting.findOrCreate({
+        where: { setting_key: k },
+        defaults: { setting_key: k, setting_value: v, description: d },
+      });
+    }
+
+    // Versioned migration ledger table
+    await sequelize.query(`
+      CREATE TABLE IF NOT EXISTS schema_migrations (
+        version VARCHAR(80) PRIMARY KEY,
+        applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    for (const ver of ['001_initial_and_phase1', '002_phase2_evaluation_ops', '003_phase3_casn_gateways']) {
+      await sequelize.query('INSERT IGNORE INTO schema_migrations (version) VALUES (?)', { replacements: [ver] });
+    }
+
+    console.log('Migration completed successfully (all tables, CASN categories, and version ledger verified).');
     process.exit(0);
   } catch (err) {
     console.error('Migration failed:', err);

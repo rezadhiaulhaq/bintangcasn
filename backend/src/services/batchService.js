@@ -7,9 +7,60 @@ const {
   BatchRegistration,
   Payment,
   SystemSetting,
+  Voucher,
+  User,
 } = require('../models');
 const env = require('../config/env');
 const { logAudit } = require('../utils/auditLogger');
+const { createNotification } = require('./notificationService');
+const { sendWhatsApp } = require('./whatsappService');
+
+async function evaluateVoucher(code, baseAmount, tx = null, lock = false) {
+  const cleanCode = (code || '').trim().toUpperCase();
+  if (!cleanCode) return null;
+
+  const opts = { where: { code: cleanCode } };
+  if (tx) opts.transaction = tx;
+  if (lock && tx) opts.lock = tx.LOCK.UPDATE;
+
+  const voucher = await Voucher.findOne(opts);
+  if (!voucher || !voucher.is_active) {
+    const err = new Error('Kode voucher tidak ditemukan atau tidak aktif.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  if (voucher.valid_from && today < voucher.valid_from) {
+    const err = new Error('Kode voucher belum berlaku.');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (voucher.valid_until && today > voucher.valid_until) {
+    const err = new Error('Kode voucher sudah kedaluwarsa.');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (voucher.max_uses !== null && voucher.used_count >= voucher.max_uses) {
+    const err = new Error('Kuota penggunaan kode voucher telah habis.');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (baseAmount < (voucher.min_purchase || 0)) {
+    const err = new Error(`Minimal transaksi untuk voucher ini adalah Rp ${voucher.min_purchase}.`);
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const rawDiscount =
+    voucher.discount_type === 'PERCENT'
+      ? Math.round((baseAmount * voucher.discount_value) / 100)
+      : Number(voucher.discount_value || 0);
+  const discountAmount = Math.min(baseAmount, Math.max(0, rawDiscount));
+  const finalBaseAmount = Math.max(0, baseAmount - discountAmount);
+
+  return { voucher, discountAmount, finalBaseAmount };
+}
 
 async function getSettingValue(key, fallback) {
   const row = await SystemSetting.findOne({ where: { setting_key: key } });
@@ -17,30 +68,36 @@ async function getSettingValue(key, fallback) {
 }
 
 async function generateUniquePaymentCode(baseAmount, tx) {
-  const activePayments = await Payment.findAll({
-    where: {
-      status: { [Op.in]: ['PENDING', 'WAITING_VERIFICATION'] },
-      base_amount: baseAmount,
-    },
-    attributes: ['unique_code'],
-    transaction: tx,
-  });
+  const lockName = `qris_unique_code_${baseAmount}`;
+  await sequelize.query('SELECT GET_LOCK(?, 10)', { replacements: [lockName], transaction: tx });
+  try {
+    const activePayments = await Payment.findAll({
+      where: {
+        status: { [Op.in]: ['PENDING', 'WAITING_VERIFICATION'] },
+        base_amount: baseAmount,
+      },
+      attributes: ['unique_code'],
+      transaction: tx,
+    });
 
-  const usedCodes = new Set(activePayments.map((p) => p.unique_code));
-  const candidates = [];
-  for (let i = 101; i <= 999; i++) {
-    if (!usedCodes.has(i)) candidates.push(i);
-  }
-  if (candidates.length === 0) {
-    for (let i = 1; i <= 100; i++) {
+    const usedCodes = new Set(activePayments.map((p) => p.unique_code));
+    const candidates = [];
+    for (let i = 101; i <= 999; i++) {
       if (!usedCodes.has(i)) candidates.push(i);
     }
+    if (candidates.length === 0) {
+      for (let i = 1; i <= 100; i++) {
+        if (!usedCodes.has(i)) candidates.push(i);
+      }
+    }
+    if (candidates.length === 0) {
+      throw new Error('Kode unik transaksi sedang penuh, silakan coba beberapa saat lagi.');
+    }
+    const idx = crypto.randomInt(0, candidates.length);
+    return candidates[idx];
+  } finally {
+    await sequelize.query('DO RELEASE_LOCK(?)', { replacements: [lockName], transaction: tx }).catch(() => {});
   }
-  if (candidates.length === 0) {
-    throw new Error('Kode unik transaksi sedang penuh, silakan coba beberapa saat lagi.');
-  }
-  const idx = crypto.randomInt(0, candidates.length);
-  return candidates[idx];
 }
 
 async function releaseExpiredReservations(io = null) {
@@ -131,7 +188,17 @@ async function findSuggestedBatch(currentBatch) {
   });
 }
 
-async function registerForBatch({ userId, batchId, io = null, ipAddress = null }) {
+async function registerForBatch({
+  userId,
+  batchId,
+  formationTrack = 'UMUM',
+  voucherCode = null,
+  io = null,
+  ipAddress = null,
+}) {
+  const allowedTracks = ['UMUM', 'CUMLAUDE', 'DISABILITAS_PAPUA'];
+  const cleanTrack = allowedTracks.includes(formationTrack) ? formationTrack : 'UMUM';
+
   // Pre-fetch settings outside the row lock to minimize lock hold duration
   const expiryMinutes = parseInt(await getSettingValue('reservation_expiry_minutes', String(env.reservationExpiryMinutes)), 10) || 30;
   const defaultPrice = parseInt(await getSettingValue('tryout_price', String(env.defaultTryoutPrice)), 10) || 25000;
@@ -198,7 +265,21 @@ async function registerForBatch({ userId, batchId, io = null, ipAddress = null }
     }
 
     const period = await ExamPeriod.findByPk(batch.period_id, { transaction: tx });
-    const baseAmount = batch.price || period?.price || defaultPrice;
+    const isFreeBatch = Boolean(batch.is_free || period?.is_free);
+    const baseAmount = isFreeBatch ? 0 : (batch.price ?? period?.price ?? defaultPrice);
+
+    let voucherResult = null;
+    if (!isFreeBatch && voucherCode && voucherCode.trim()) {
+      voucherResult = await evaluateVoucher(voucherCode, baseAmount, tx, true);
+      await voucherResult.voucher.update(
+        { used_count: voucherResult.voucher.used_count + 1 },
+        { transaction: tx }
+      );
+    }
+
+    const discountAmount = voucherResult ? voucherResult.discountAmount : 0;
+    const netAmount = Math.max(0, baseAmount - discountAmount);
+    const isAutoApproved = netAmount === 0;
 
     const reservedUntil = new Date(Date.now() + expiryMinutes * 60 * 1000);
     const regCode = `REG-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
@@ -208,14 +289,15 @@ async function registerForBatch({ userId, batchId, io = null, ipAddress = null }
         user_id: userId,
         batch_id: batchId,
         registration_code: regCode,
-        status: 'RESERVED',
+        status: isAutoApproved ? 'APPROVED' : 'RESERVED',
+        formation_track: cleanTrack,
         reserved_until: reservedUntil,
       },
       { transaction: tx }
     );
 
-    const uniqueCode = await generateUniquePaymentCode(baseAmount, tx);
-    const totalAmount = baseAmount + uniqueCode;
+    const uniqueCode = isAutoApproved ? 0 : await generateUniquePaymentCode(netAmount, tx);
+    const totalAmount = isAutoApproved ? 0 : netAmount + uniqueCode;
     const txCode = `TRX-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 
     const payment = await Payment.create(
@@ -225,9 +307,13 @@ async function registerForBatch({ userId, batchId, io = null, ipAddress = null }
         batch_id: batchId,
         transaction_code: txCode,
         base_amount: baseAmount,
+        discount_amount: discountAmount,
+        voucher_id: voucherResult?.voucher?.id || null,
+        voucher_code: voucherResult?.voucher?.code || null,
         unique_code: uniqueCode,
         total_amount: totalAmount,
-        status: 'PENDING',
+        status: isAutoApproved ? 'PAID' : 'PENDING',
+        paid_at: isAutoApproved ? new Date() : null,
         expires_at: reservedUntil,
       },
       { transaction: tx }
@@ -239,15 +325,36 @@ async function registerForBatch({ userId, batchId, io = null, ipAddress = null }
 
     await tx.commit();
 
-    // Non-blocking audit log after releasing row lock
+    // Non-blocking audit log & notification after releasing row lock
     logAudit({
       userId,
       action: 'BATCH_REGISTER',
       entityType: 'BatchRegistration',
       entityId: registration.id,
-      details: { batchId, transactionCode: txCode, totalAmount },
+      details: { batchId, transactionCode: txCode, totalAmount, formationTrack: cleanTrack, voucherCode: voucherResult?.voucher?.code || null },
       ipAddress,
     }).catch(() => {});
+
+    if (isAutoApproved) {
+      createNotification({
+        userId,
+        title: 'Pendaftaran Tryout Aktif',
+        message: `${batch.name} (${batch.exam_date}) langsung aktif (${isFreeBatch ? 'Tryout Gratis' : 'Voucher 100%'}).`,
+        type: 'SUCCESS',
+        linkUrl: '/dashboard',
+        io,
+      }).catch(() => {});
+    }
+
+    User.findByPk(userId, { attributes: ['full_name', 'whatsapp'] })
+      .then((u) => {
+        if (!u?.whatsapp) return;
+        const msg = isAutoApproved
+          ? `Halo ${u.full_name}, pendaftaran ${batch.name} (${batch.exam_date}) sudah AKTIF. Anda bisa langsung masuk ruang ujian sesuai jadwal.`
+          : `Halo ${u.full_name}, slot ${batch.name} (${batch.exam_date}) berhasil direservasi. Total transfer: Rp ${totalAmount.toLocaleString('id-ID')} (${txCode}).`;
+        return sendWhatsApp({ to: u.whatsapp, message: msg });
+      })
+      .catch(() => {});
 
     if (io) {
       io.emit('batch:updated', {
@@ -258,7 +365,7 @@ async function registerForBatch({ userId, batchId, io = null, ipAddress = null }
       });
     }
 
-    return { registration, payment, batch };
+    return { registration, payment, batch, autoApproved: isAutoApproved };
   } catch (err) {
     if (!tx.finished) await tx.rollback();
     throw err;
@@ -269,4 +376,5 @@ module.exports = {
   releaseExpiredReservations,
   registerForBatch,
   findSuggestedBatch,
+  evaluateVoucher,
 };

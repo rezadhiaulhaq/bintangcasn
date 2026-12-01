@@ -43,9 +43,9 @@ async function exportBatchRanking(req, res) {
       ],
       order: [
         ['total_score', 'DESC'],
-        ['twk_score', 'DESC'],
-        ['tiu_score', 'DESC'],
         ['tkp_score', 'DESC'],
+        ['tiu_score', 'DESC'],
+        ['twk_score', 'DESC'],
         ['completion_seconds', 'ASC'],
       ],
     });
@@ -111,7 +111,13 @@ async function exportPeriodRanking(req, res) {
           required: true,
         },
       ],
-      order: [['total_score', 'DESC'], ['completion_seconds', 'ASC']],
+      order: [
+        ['total_score', 'DESC'],
+        ['tkp_score', 'DESC'],
+        ['tiu_score', 'DESC'],
+        ['twk_score', 'DESC'],
+        ['completion_seconds', 'ASC'],
+      ],
     });
 
     const byUser = new Map();
@@ -133,9 +139,17 @@ async function exportPeriodRanking(req, res) {
         twk: best.twk_score,
         tiu: best.tiu_score,
         tkp: best.tkp_score,
+        completion_seconds: best.completion_seconds ?? 999999,
       });
     }
-    rows.sort((a, b) => b.best_score - a.best_score);
+    rows.sort(
+      (a, b) =>
+        b.best_score - a.best_score ||
+        b.tkp - a.tkp ||
+        b.tiu - a.tiu ||
+        b.twk - a.twk ||
+        a.completion_seconds - b.completion_seconds
+    );
 
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet('Ranking Periode');

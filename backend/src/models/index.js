@@ -7,9 +7,9 @@ const SystemModels = require('./SystemModels');
 
 const { User, Role, Permission, UserRole, RolePermission, EmailVerification, PasswordReset } = UserModels;
 const { ExamPeriod, ExamBatch, BatchRegistration, Payment, PaymentVerification } = BatchPaymentModels;
-const { QuestionCategory, QuestionSubcategory, Question, QuestionOption } = QuestionModels;
-const { ExamPackage, ExamPackageQuestion, ExamAttempt, ExamAnswer, ExamResult, ExamViolation, ExamActivityLog } = ExamModels;
-const { RankingSnapshot, Notification, SystemSetting, AuditLog } = SystemModels;
+const { QuestionCategory, QuestionSubcategory, Question, QuestionOption, QuestionReport } = QuestionModels;
+const { ExamPackage, ExamPackageQuestion, ExamAttempt, ExamAnswer, ExamResult, ExamViolation, ExamActivityLog, ExamResultCategory, DrillingSession } = ExamModels;
+const { RankingSnapshot, Notification, SystemSetting, AuditLog, Voucher } = SystemModels;
 
 // User & RBAC
 User.belongsToMany(Role, { through: UserRole, foreignKey: 'user_id', otherKey: 'role_id', as: 'roles' });
@@ -60,6 +60,15 @@ Question.belongsTo(QuestionSubcategory, { foreignKey: 'subcategory_id', as: 'sub
 Question.hasMany(QuestionOption, { foreignKey: 'question_id', as: 'options', onDelete: 'CASCADE' });
 QuestionOption.belongsTo(Question, { foreignKey: 'question_id', as: 'question' });
 
+Question.hasMany(QuestionReport, { foreignKey: 'question_id', as: 'reports', onDelete: 'CASCADE' });
+QuestionReport.belongsTo(Question, { foreignKey: 'question_id', as: 'question' });
+QuestionReport.belongsTo(User, { foreignKey: 'user_id', as: 'reporter' });
+QuestionReport.belongsTo(User, { foreignKey: 'reviewed_by', as: 'reviewer' });
+QuestionReport.belongsTo(ExamAttempt, { foreignKey: 'attempt_id', as: 'attempt' });
+
+Payment.belongsTo(Voucher, { foreignKey: 'voucher_id', as: 'voucher' });
+Voucher.hasMany(Payment, { foreignKey: 'voucher_id', as: 'payments' });
+
 // Exam Packages & Attempts
 ExamBatch.hasMany(ExamPackage, { foreignKey: 'batch_id', as: 'packages' });
 ExamPackage.belongsTo(ExamBatch, { foreignKey: 'batch_id', as: 'batch' });
@@ -90,6 +99,12 @@ ExamViolation.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
 
 ExamAttempt.hasMany(ExamActivityLog, { foreignKey: 'attempt_id', as: 'activityLogs', onDelete: 'CASCADE' });
 
+ExamResult.hasMany(ExamResultCategory, { foreignKey: 'result_id', as: 'categoryScores', onDelete: 'CASCADE' });
+ExamResultCategory.belongsTo(ExamResult, { foreignKey: 'result_id', as: 'result' });
+
+DrillingSession.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+DrillingSession.belongsTo(QuestionSubcategory, { foreignKey: 'subcategory_id', as: 'subcategory' });
+
 // System
 User.hasMany(Notification, { foreignKey: 'user_id', as: 'notifications' });
 AuditLog.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
@@ -112,6 +127,7 @@ module.exports = {
   QuestionSubcategory,
   Question,
   QuestionOption,
+  QuestionReport,
   ExamPackage,
   ExamPackageQuestion,
   ExamAttempt,
@@ -119,8 +135,11 @@ module.exports = {
   ExamResult,
   ExamViolation,
   ExamActivityLog,
+  ExamResultCategory,
+  DrillingSession,
   RankingSnapshot,
   Notification,
   SystemSetting,
   AuditLog,
+  Voucher,
 };

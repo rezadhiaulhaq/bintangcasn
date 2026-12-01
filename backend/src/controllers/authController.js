@@ -14,13 +14,27 @@ const {
 } = require('../models');
 const { sendVerificationEmail, sendPasswordResetEmail } = require('../utils/mailer');
 const { logAudit } = require('../utils/auditLogger');
+const { delCache } = require('../services/cacheService');
+const batchService = require('../services/batchService');
+const { fetchQrisInfo } = require('./paymentController');
 
-const registerSchema = z.object({
+const registerBaseSchema = z.object({
   full_name: z.string().min(3, 'Nama lengkap minimal 3 karakter').max(120),
   email: z.string().email('Format email tidak valid').max(150),
   whatsapp: z.string().min(9, 'Nomor WhatsApp tidak valid').max(25),
   password: z.string().min(8, 'Password minimal 8 karakter'),
   confirm_password: z.string(),
+});
+
+const registerSchema = registerBaseSchema.refine((d) => d.password === d.confirm_password, {
+  message: 'Konfirmasi password tidak cocok',
+  path: ['confirm_password'],
+});
+
+const registerAndBuySchema = registerBaseSchema.extend({
+  batch_id: z.string().min(1, 'Pilih jadwal batch tryout terlebih dahulu'),
+  formation_track: z.enum(['UMUM', 'CUMLAUDE', 'DISABILITAS_PAPUA']).optional().default('UMUM'),
+  voucher_code: z.string().max(40).optional().nullable(),
 }).refine((d) => d.password === d.confirm_password, {
   message: 'Konfirmasi password tidak cocok',
   path: ['confirm_password'],
@@ -37,54 +51,79 @@ function signTokens(userId) {
   return { accessToken, refreshToken };
 }
 
-async function register(req, res) {
-  const tx = await sequelize.transaction();
-  try {
-    const { full_name, email, whatsapp, password } = req.validatedBody;
-    const normalizedEmail = email.trim().toLowerCase();
+async function createParticipantAccount({ full_name, email, whatsapp, password, autoVerify = false, ipAddress, tx }) {
+  const normalizedEmail = email.trim().toLowerCase();
+  const existing = await User.findOne({ where: { email: normalizedEmail }, transaction: tx });
+  if (existing) {
+    const err = new Error('Email sudah terdaftar.');
+    err.statusCode = 409;
+    throw err;
+  }
 
-    const existing = await User.findOne({ where: { email: normalizedEmail }, transaction: tx });
-    if (existing) {
-      await tx.rollback();
-      return res.status(409).json({ success: false, message: 'Email sudah terdaftar.' });
-    }
+  const password_hash = await bcrypt.hash(password, 10);
+  const user = await User.create(
+    {
+      full_name: full_name.trim(),
+      email: normalizedEmail,
+      whatsapp: whatsapp.trim(),
+      password_hash,
+      email_verified_at: autoVerify ? new Date() : null,
+    },
+    { transaction: tx }
+  );
 
-    const password_hash = await bcrypt.hash(password, 10);
-    const user = await User.create(
-      { full_name: full_name.trim(), email: normalizedEmail, whatsapp: whatsapp.trim(), password_hash },
-      { transaction: tx }
-    );
+  const [participantRole] = await Role.findOrCreate({
+    where: { name: 'PARTICIPANT' },
+    defaults: { name: 'PARTICIPANT', description: 'Peserta Tryout CPNS' },
+    transaction: tx,
+  });
+  await UserRole.create({ user_id: user.id, role_id: participantRole.id }, { transaction: tx });
 
-    const [participantRole] = await Role.findOrCreate({
-      where: { name: 'PARTICIPANT' },
-      defaults: { name: 'PARTICIPANT', description: 'Peserta Tryout CPNS' },
-      transaction: tx,
-    });
-    await UserRole.create({ user_id: user.id, role_id: participantRole.id }, { transaction: tx });
-
-    const token = crypto.randomBytes(32).toString('hex');
+  let verificationToken = null;
+  if (!autoVerify) {
+    verificationToken = crypto.randomBytes(32).toString('hex');
     await EmailVerification.create(
       {
         user_id: user.id,
-        token,
+        token: verificationToken,
         expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000),
       },
       { transaction: tx }
     );
+  }
 
-    await logAudit({
-      userId: user.id,
-      action: 'USER_REGISTER',
-      entityType: 'User',
-      entityId: user.id,
+  await logAudit({
+    userId: user.id,
+    action: 'USER_REGISTER',
+    entityType: 'User',
+    entityId: user.id,
+    ipAddress,
+    transaction: tx,
+  });
+
+  return { user, verificationToken };
+}
+
+async function register(req, res) {
+  const tx = await sequelize.transaction();
+  try {
+    const { full_name, email, whatsapp, password } = req.validatedBody;
+    const { user, verificationToken } = await createParticipantAccount({
+      full_name,
+      email,
+      whatsapp,
+      password,
+      autoVerify: false,
       ipAddress: req.ip,
-      transaction: tx,
+      tx,
     });
 
     await tx.commit();
 
     // Send verification email asynchronously (non-blocking for response)
-    sendVerificationEmail(user, token).catch((e) => console.error('Email send error:', e.message));
+    if (verificationToken) {
+      sendVerificationEmail(user, verificationToken).catch((e) => console.error('Email send error:', e.message));
+    }
 
     return res.status(201).json({
       success: true,
@@ -97,9 +136,90 @@ async function register(req, res) {
       },
     });
   } catch (err) {
-    await tx.rollback();
+    if (!tx.finished) await tx.rollback();
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ success: false, message: err.message });
+    }
     console.error('Register error:', err);
     return res.status(500).json({ success: false, message: 'Terjadi kesalahan saat registrasi.' });
+  }
+}
+
+async function registerAndBuy(req, res) {
+  const tx = await sequelize.transaction();
+  let createdUser = null;
+  try {
+    const { full_name, email, whatsapp, password, batch_id, formation_track, voucher_code } = req.validatedBody;
+    const devAutoVerify = env.nodeEnv !== 'production' && !env.smtp.user;
+
+    const { user, verificationToken } = await createParticipantAccount({
+      full_name,
+      email,
+      whatsapp,
+      password,
+      autoVerify: devAutoVerify,
+      ipAddress: req.ip,
+      tx,
+    });
+    createdUser = user;
+    await tx.commit();
+
+    if (verificationToken) {
+      sendVerificationEmail(user, verificationToken).catch((e) => console.error('Email send error:', e.message));
+    }
+
+    const io = req.app.get('io');
+    const regResult = await batchService.registerForBatch({
+      userId: user.id,
+      batchId: batch_id,
+      formationTrack: formation_track || 'UMUM',
+      voucherCode: voucher_code || null,
+      io,
+      ipAddress: req.ip,
+    });
+
+    const { accessToken, refreshToken } = signTokens(user.id);
+    const refreshHash = await bcrypt.hash(refreshToken, 8);
+    await user.update({ last_login_at: new Date(), refresh_token_hash: refreshHash });
+
+    const qrisInfo = await fetchQrisInfo();
+
+    return res.status(201).json({
+      success: true,
+      message: regResult.autoApproved
+        ? 'Registrasi berhasil dan paket tryout langsung aktif!'
+        : 'Registrasi & reservasi paket berhasil. Silakan selesaikan pembayaran QRIS.',
+      data: {
+        accessToken,
+        refreshToken,
+        user: {
+          id: user.id,
+          full_name: user.full_name,
+          email: user.email,
+          whatsapp: user.whatsapp,
+          email_verified_at: user.email_verified_at,
+          roles: ['PARTICIPANT'],
+          permissions: [],
+        },
+        ...regResult,
+        qrisInfo,
+      },
+    });
+  } catch (err) {
+    if (!tx.finished) await tx.rollback();
+    // Roll back the just-created participant if batch reservation failed (e.g., invalid voucher or full quota)
+    if (createdUser) {
+      await User.destroy({ where: { id: createdUser.id }, force: true }).catch(() => {});
+    }
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({
+        success: false,
+        message: err.message,
+        suggestedBatch: err.suggestedBatch || null,
+      });
+    }
+    console.error('RegisterAndBuy error:', err);
+    return res.status(500).json({ success: false, message: 'Terjadi kesalahan saat registrasi dan pemesanan paket.' });
   }
 }
 
@@ -121,6 +241,7 @@ async function verifyEmail(req, res) {
     await User.update({ email_verified_at: new Date() }, { where: { id: record.user_id }, transaction: tx });
     await record.update({ used_at: new Date() }, { transaction: tx });
     await tx.commit();
+    await delCache(`auth:user:${record.user_id}`);
 
     return res.json({ success: true, message: 'Email berhasil diverifikasi. Anda sekarang dapat mendaftar tryout.' });
   } catch (err) {
@@ -133,22 +254,19 @@ async function resendVerification(req, res) {
   try {
     const { email } = req.body;
     const user = await User.findOne({ where: { email: (email || '').trim().toLowerCase() } });
-    if (!user) {
-      return res.status(404).json({ success: false, message: 'Email tidak ditemukan.' });
+    if (user && !user.email_verified_at) {
+      const token = crypto.randomBytes(32).toString('hex');
+      await EmailVerification.create({
+        user_id: user.id,
+        token,
+        expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      });
+      await sendVerificationEmail(user, token).catch(() => {});
     }
-    if (user.email_verified_at) {
-      return res.status(400).json({ success: false, message: 'Email sudah terverifikasi.' });
-    }
-
-    const token = crypto.randomBytes(32).toString('hex');
-    await EmailVerification.create({
-      user_id: user.id,
-      token,
-      expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    return res.json({
+      success: true,
+      message: 'Jika email terdaftar dan belum terverifikasi, tautan verifikasi baru telah dikirim.',
     });
-
-    await sendVerificationEmail(user, token);
-    return res.json({ success: true, message: 'Tautan verifikasi baru telah dikirim ke email Anda.' });
   } catch (err) {
     return res.status(500).json({ success: false, message: 'Gagal mengirim ulang email verifikasi.' });
   }
@@ -157,7 +275,7 @@ async function resendVerification(req, res) {
 async function login(req, res) {
   try {
     const { email, password } = req.validatedBody;
-    const user = await User.findOne({
+    const user = await User.scope('withSecrets').findOne({
       where: { email: email.trim().toLowerCase() },
       include: [
         {
@@ -215,7 +333,7 @@ async function refresh(req, res) {
     if (!refreshToken) return res.status(401).json({ success: false, message: 'Refresh token diperlukan.' });
 
     const decoded = jwt.verify(refreshToken, env.jwt.refreshSecret);
-    const user = await User.findByPk(decoded.userId);
+    const user = await User.scope('withSecrets').findByPk(decoded.userId);
     if (!user || !user.refresh_token_hash) {
       return res.status(401).json({ success: false, message: 'Sesi tidak valid.' });
     }
@@ -234,6 +352,7 @@ async function logout(req, res) {
   try {
     if (req.user) {
       await User.update({ refresh_token_hash: null }, { where: { id: req.user.id } });
+      await delCache(`auth:user:${req.user.id}`);
       await logAudit({ userId: req.user.id, action: 'USER_LOGOUT', entityType: 'User', entityId: req.user.id, ipAddress: req.ip });
     }
     return res.json({ success: true, message: 'Logout berhasil.' });
@@ -281,6 +400,7 @@ async function resetPassword(req, res) {
     await User.update({ password_hash, refresh_token_hash: null }, { where: { id: record.user_id }, transaction: tx });
     await record.update({ used_at: new Date() }, { transaction: tx });
     await tx.commit();
+    await delCache(`auth:user:${record.user_id}`);
 
     return res.json({ success: true, message: 'Password berhasil diperbarui. Silakan login.' });
   } catch (err) {
@@ -293,10 +413,87 @@ async function me(req, res) {
   return res.json({ success: true, data: req.user });
 }
 
+const updateProfileSchema = z.object({
+  full_name: z.string().min(3, 'Nama lengkap minimal 3 karakter').max(120),
+  whatsapp: z.string().min(9, 'Nomor WhatsApp tidak valid').max(25),
+});
+
+const changePasswordSchema = z.object({
+  current_password: z.string().min(1, 'Password lama wajib diisi'),
+  new_password: z.string().min(8, 'Password baru minimal 8 karakter'),
+  confirm_password: z.string(),
+}).refine((d) => d.new_password === d.confirm_password, {
+  message: 'Konfirmasi password baru tidak cocok',
+  path: ['confirm_password'],
+});
+
+async function updateProfile(req, res) {
+  try {
+    const { full_name, whatsapp } = req.validatedBody;
+    const user = await User.findByPk(req.user.id);
+    if (!user) return res.status(404).json({ success: false, message: 'Pengguna tidak ditemukan.' });
+
+    await user.update({ full_name: full_name.trim(), whatsapp: whatsapp.trim() });
+    await delCache(`auth:user:${user.id}`);
+    await logAudit({
+      userId: user.id,
+      action: 'USER_PROFILE_UPDATED',
+      entityType: 'User',
+      entityId: user.id,
+      ipAddress: req.ip,
+    });
+
+    return res.json({
+      success: true,
+      message: 'Profil berhasil diperbarui.',
+      data: {
+        ...req.user,
+        full_name: user.full_name,
+        whatsapp: user.whatsapp,
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Gagal memperbarui profil.' });
+  }
+}
+
+async function changePassword(req, res) {
+  try {
+    const { current_password, new_password } = req.validatedBody;
+    const user = await User.scope('withSecrets').findByPk(req.user.id);
+    if (!user) return res.status(404).json({ success: false, message: 'Pengguna tidak ditemukan.' });
+
+    const valid = await bcrypt.compare(current_password, user.password_hash);
+    if (!valid) {
+      return res.status(400).json({ success: false, message: 'Password lama tidak sesuai.' });
+    }
+
+    const password_hash = await bcrypt.hash(new_password, 10);
+    await user.update({ password_hash });
+    await delCache(`auth:user:${user.id}`);
+
+    await logAudit({
+      userId: user.id,
+      action: 'USER_PASSWORD_CHANGED',
+      entityType: 'User',
+      entityId: user.id,
+      ipAddress: req.ip,
+    });
+
+    return res.json({ success: true, message: 'Password berhasil diubah.' });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Gagal mengubah password.' });
+  }
+}
+
 module.exports = {
   registerSchema,
+  registerAndBuySchema,
   loginSchema,
+  updateProfileSchema,
+  changePasswordSchema,
   register,
+  registerAndBuy,
   verifyEmail,
   resendVerification,
   login,
@@ -305,4 +502,6 @@ module.exports = {
   forgotPassword,
   resetPassword,
   me,
+  updateProfile,
+  changePassword,
 };

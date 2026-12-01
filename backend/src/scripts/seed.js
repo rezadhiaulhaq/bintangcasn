@@ -116,7 +116,7 @@ async function seed() {
     console.log('Seeding system settings...');
     const defaultSettings = [
       { setting_key: 'qris_merchant_name', setting_value: 'Lembaga Tryout CPNS Nusantara', description: 'Nama penerima QRIS statis' },
-      { setting_key: 'qris_image_url', setting_value: '', description: 'URL gambar QRIS statis penyelenggara' },
+      { setting_key: 'qris_image_url', setting_value: '/uploads/images/qris-bintangcasn.png', description: 'URL gambar QRIS statis penyelenggara' },
       { setting_key: 'qris_bank_info', setting_value: 'BCA 1234567890 a.n. Lembaga Tryout CPNS Nusantara', description: 'Info rekening alternatif' },
       { setting_key: 'qris_instructions', setting_value: 'Scan QRIS melalui m-Banking atau e-Wallet, lalu masukkan nominal PERSIS sesuai kode unik hingga 3 digit terakhir.', description: 'Instruksi pembayaran QRIS' },
       { setting_key: 'tryout_price', setting_value: '25000', description: 'Harga dasar tryout (Rupiah)' },

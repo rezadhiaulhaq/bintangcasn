@@ -1,14 +1,33 @@
-const { Payment, BatchRegistration, ExamBatch, SystemSetting, sequelize } = require('../models');
+const path = require('path');
+const fs = require('fs');
+const { Op } = require('sequelize');
+const { Payment, PaymentVerification, BatchRegistration, ExamBatch, SystemSetting, User, sequelize } = require('../models');
 const { logAudit } = require('../utils/auditLogger');
+const gatewayService = require('../services/paymentGatewayService');
+
+const QRIS_SETTING_KEYS = [
+  'qris_merchant_name',
+  'qris_image_url',
+  'qris_bank_info',
+  'qris_instructions',
+  'tryout_price',
+  'payment_gateway_enabled',
+  'payment_gateway_provider',
+  'admin_whatsapp',
+];
+
+async function fetchQrisInfo() {
+  const rows = await SystemSetting.findAll({ where: { setting_key: QRIS_SETTING_KEYS } });
+  const info = {};
+  rows.forEach((r) => {
+    info[r.setting_key] = r.setting_value;
+  });
+  return info;
+}
 
 async function getQrisInfo(req, res) {
   try {
-    const keys = ['qris_merchant_name', 'qris_image_url', 'qris_bank_info', 'qris_instructions', 'tryout_price'];
-    const rows = await SystemSetting.findAll({ where: { setting_key: keys } });
-    const info = {};
-    rows.forEach((r) => {
-      info[r.setting_key] = r.setting_value;
-    });
+    const info = await fetchQrisInfo();
     return res.json({ success: true, data: info });
   } catch (err) {
     return res.status(500).json({ success: false, message: 'Gagal mengambil informasi QRIS.' });
@@ -22,6 +41,13 @@ async function getMyPayments(req, res) {
       include: [
         { model: ExamBatch, as: 'batch' },
         { model: BatchRegistration, as: 'registration' },
+        {
+          model: PaymentVerification,
+          as: 'verifications',
+          separate: true,
+          order: [['created_at', 'DESC']],
+          limit: 3,
+        },
       ],
       order: [['created_at', 'DESC']],
     });
@@ -38,6 +64,11 @@ async function getPaymentDetail(req, res) {
       include: [
         { model: ExamBatch, as: 'batch' },
         { model: BatchRegistration, as: 'registration' },
+        {
+          model: PaymentVerification,
+          as: 'verifications',
+          order: [['created_at', 'DESC']],
+        },
       ],
     });
     if (!payment) return res.status(404).json({ success: false, message: 'Transaksi tidak ditemukan.' });
@@ -73,7 +104,7 @@ async function uploadProof(req, res) {
       return res.status(400).json({ success: false, message: 'Batas waktu reservasi telah habis. Silakan daftar ulang.' });
     }
 
-    const proofUrl = req.file ? `/uploads/images/${req.file.filename}` : payment.proof_image_url;
+    const proofUrl = req.file ? `/private/proofs/${req.file.filename}` : payment.proof_image_url;
     if (!proofUrl) {
       await tx.rollback();
       return res.status(400).json({ success: false, message: 'Silakan unggah gambar bukti pembayaran.' });
@@ -126,9 +157,200 @@ async function uploadProof(req, res) {
   }
 }
 
+async function cancelPayment(req, res) {
+  const tx = await sequelize.transaction();
+  try {
+    const payment = await Payment.findOne({
+      where: { id: req.params.id, user_id: req.user.id },
+      transaction: tx,
+      lock: tx.LOCK.UPDATE,
+    });
+
+    if (!payment) {
+      await tx.rollback();
+      return res.status(404).json({ success: false, message: 'Transaksi tidak ditemukan.' });
+    }
+
+    if (payment.status !== 'PENDING') {
+      await tx.rollback();
+      return res.status(400).json({
+        success: false,
+        message: 'Hanya transaksi berstatus PENDING yang dapat dibatalkan.',
+      });
+    }
+
+    await payment.update({ status: 'EXPIRED' }, { transaction: tx });
+    await BatchRegistration.update(
+      { status: 'CANCELLED' },
+      { where: { id: payment.registration_id }, transaction: tx }
+    );
+
+    const batch = await ExamBatch.findByPk(payment.batch_id, {
+      transaction: tx,
+      lock: tx.LOCK.UPDATE,
+    });
+
+    let batchPayload = null;
+    if (batch) {
+      const activeCount = await BatchRegistration.count({
+        where: {
+          batch_id: batch.id,
+          status: { [Op.in]: ['RESERVED', 'WAITING_VERIFICATION', 'APPROVED'] },
+        },
+        transaction: tx,
+      });
+      const newStatus = activeCount >= batch.max_participants ? 'FULL' : 'OPEN';
+      await batch.update(
+        { registered_count: activeCount, registration_status: newStatus },
+        { transaction: tx }
+      );
+      batchPayload = {
+        batchId: batch.id,
+        registered_count: activeCount,
+        max_participants: batch.max_participants,
+        registration_status: newStatus,
+      };
+    }
+
+    await logAudit({
+      userId: req.user.id,
+      action: 'PAYMENT_CANCELLED_BY_USER',
+      entityType: 'Payment',
+      entityId: payment.id,
+      details: { transaction_code: payment.transaction_code },
+      ipAddress: req.ip,
+      transaction: tx,
+    });
+
+    await tx.commit();
+
+    const io = req.app.get('io');
+    if (io && batchPayload) {
+      io.emit('batch:updated', batchPayload);
+    }
+
+    return res.json({ success: true, message: 'Reservasi berhasil dibatalkan dan slot telah dilepas.' });
+  } catch (err) {
+    if (!tx.finished) await tx.rollback();
+    return res.status(500).json({ success: false, message: 'Gagal membatalkan reservasi.' });
+  }
+}
+
+async function startGatewayCheckout(req, res) {
+  try {
+    const payment = await Payment.findOne({
+      where: { id: req.params.id, user_id: req.user.id },
+      include: [
+        { model: User, as: 'user' },
+        { model: ExamBatch, as: 'batch' },
+      ],
+    });
+    if (!payment) return res.status(404).json({ success: false, message: 'Transaksi tidak ditemukan.' });
+    if (!['PENDING', 'REJECTED'].includes(payment.status)) {
+      return res.status(400).json({ success: false, message: `Transaksi berstatus ${payment.status} tidak dapat diproses.` });
+    }
+    if (payment.status === 'PENDING' && new Date(payment.expires_at) < new Date()) {
+      return res.status(400).json({ success: false, message: 'Batas waktu reservasi telah berakhir.' });
+    }
+
+    const checkout = await gatewayService.createGatewayCheckout({
+      payment,
+      user: payment.user,
+      batch: payment.batch,
+      method: req.body?.method || 'GATEWAY_QRIS',
+    });
+    return res.json({ success: true, message: 'Invoice Payment Gateway siap.', data: checkout });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ success: false, message: err.message || 'Gagal membuat checkout.' });
+  }
+}
+
+async function handleGatewayWebhook(req, res) {
+  try {
+    const provider = req.params.provider || 'SANDBOX_SIMULATOR';
+    const cfg = await gatewayService.getGatewayConfig();
+    const isValidSig = gatewayService.verifyWebhookSignature(provider, req, cfg);
+    if (!isValidSig) {
+      return res.status(401).json({ success: false, message: 'Invalid webhook signature.' });
+    }
+
+    const body = req.body || {};
+    const txCode = body.transaction_code || body.order_id || body.merchant_ref || body.external_id;
+    let mappedStatus = body.status || body.transaction_status || 'PAID';
+    if (['settlement', 'capture'].includes(String(mappedStatus).toLowerCase())) mappedStatus = 'PAID';
+
+    const result = await gatewayService.settleGatewayPayment({
+      transactionCode: txCode,
+      status: mappedStatus,
+      rawPayload: body,
+      io: req.app.get('io'),
+      ipAddress: req.ip,
+    });
+
+    return res.json({ success: true, data: result });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ success: false, message: err.message || 'Webhook error.' });
+  }
+}
+
+async function simulateGatewaySettlement(req, res) {
+  try {
+    const cfg = await gatewayService.getGatewayConfig();
+    if (cfg.provider !== 'SANDBOX_SIMULATOR' && process.env.NODE_ENV === 'production') {
+      return res.status(403).json({ success: false, message: 'Simulasi hanya tersedia pada mode SANDBOX_SIMULATOR.' });
+    }
+    const payment = await Payment.findOne({ where: { id: req.params.id, user_id: req.user.id } });
+    if (!payment) return res.status(404).json({ success: false, message: 'Transaksi tidak ditemukan.' });
+
+    const result = await gatewayService.settleGatewayPayment({
+      transactionCode: payment.transaction_code,
+      status: 'PAID',
+      rawPayload: { simulated: true, at: new Date().toISOString() },
+      io: req.app.get('io'),
+      ipAddress: req.ip,
+    });
+
+    return res.json({ success: true, message: 'Simulasi pembayaran gateway berhasil dikonfirmasi!', data: result });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ success: false, message: err.message || 'Gagal simulasi webhook.' });
+  }
+}
+
+async function getPaymentProof(req, res) {
+  try {
+    const payment = await Payment.findByPk(req.params.id);
+    if (!payment || !payment.proof_image_url) {
+      return res.status(404).json({ success: false, message: 'Bukti pembayaran tidak ditemukan.' });
+    }
+    const isAdminVerifier =
+      req.user.roles?.includes('SUPER_ADMIN') || req.user.permissions?.includes('VERIFY_PAYMENTS');
+    if (payment.user_id !== req.user.id && !isAdminVerifier) {
+      return res.status(403).json({ success: false, message: 'Akses ditolak.' });
+    }
+
+    const safeFile = path.basename(payment.proof_image_url);
+    const uploadsRoot = path.join(__dirname, '../../uploads');
+    const privatePath = path.join(uploadsRoot, 'private', 'proofs', safeFile);
+    const legacyPath = path.join(uploadsRoot, 'images', safeFile);
+    const resolved = fs.existsSync(privatePath) ? privatePath : fs.existsSync(legacyPath) ? legacyPath : null;
+    if (!resolved) {
+      return res.status(404).json({ success: false, message: 'File bukti pembayaran tidak ditemukan.' });
+    }
+    return res.sendFile(resolved);
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Gagal memuat bukti pembayaran.' });
+  }
+}
+
 module.exports = {
+  fetchQrisInfo,
   getQrisInfo,
   getMyPayments,
   getPaymentDetail,
+  getPaymentProof,
   uploadProof,
+  cancelPayment,
+  startGatewayCheckout,
+  handleGatewayWebhook,
+  simulateGatewaySettlement,
 };

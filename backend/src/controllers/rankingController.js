@@ -24,9 +24,9 @@ async function getBatchRanking(req, res) {
       ],
       order: [
         ['total_score', 'DESC'],
-        ['twk_score', 'DESC'],
-        ['tiu_score', 'DESC'],
         ['tkp_score', 'DESC'],
+        ['tiu_score', 'DESC'],
+        ['twk_score', 'DESC'],
         ['completion_seconds', 'ASC'],
       ],
     });
@@ -55,6 +55,12 @@ async function getBatchRanking(req, res) {
 
 async function getPeriodRanking(req, res) {
   try {
+    const isPublicRow = await SystemSetting.findOne({ where: { setting_key: 'leaderboard_public' } });
+    const isAdmin = req.user?.roles?.some((r) => r !== 'PARTICIPANT');
+    if (isPublicRow?.setting_value === 'false' && !isAdmin) {
+      return res.status(403).json({ success: false, message: 'Leaderboard saat ini disembunyikan oleh admin.' });
+    }
+
     const period = await ExamPeriod.findByPk(req.params.periodId);
     if (!period) return res.status(404).json({ success: false, message: 'Periode tidak ditemukan.' });
 
@@ -72,9 +78,9 @@ async function getPeriodRanking(req, res) {
       ],
       order: [
         ['total_score', 'DESC'],
-        ['twk_score', 'DESC'],
-        ['tiu_score', 'DESC'],
         ['tkp_score', 'DESC'],
+        ['tiu_score', 'DESC'],
+        ['twk_score', 'DESC'],
         ['completion_seconds', 'ASC'],
       ],
     });
@@ -110,9 +116,9 @@ async function getPeriodRanking(req, res) {
 
     aggregated.sort((a, b) => {
       if (b.total_score !== a.total_score) return b.total_score - a.total_score;
-      if (b.twk_score !== a.twk_score) return b.twk_score - a.twk_score;
-      if (b.tiu_score !== a.tiu_score) return b.tiu_score - a.tiu_score;
       if (b.tkp_score !== a.tkp_score) return b.tkp_score - a.tkp_score;
+      if (b.tiu_score !== a.tiu_score) return b.tiu_score - a.tiu_score;
+      if (b.twk_score !== a.twk_score) return b.twk_score - a.twk_score;
       return a.completion_seconds - b.completion_seconds;
     });
 

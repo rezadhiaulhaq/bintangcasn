@@ -15,25 +15,60 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+let isRefreshing = false;
+let failedQueue = [];
+
+const processQueue = (error, token = null) => {
+  failedQueue.forEach((prom) => {
+    if (error) prom.reject(error);
+    else prom.resolve(token);
+  });
+  failedQueue = [];
+};
+
 api.interceptors.response.use(
   (res) => res,
   async (err) => {
     const original = err.config;
-    if (err.response?.status === 401 && !original._retry) {
-      original._retry = true;
+    if (
+      err.response?.status === 401 &&
+      original &&
+      !original._retry &&
+      !String(original.url || '').includes('/auth/refresh')
+    ) {
       const refreshToken = localStorage.getItem('cpns_refresh_token');
-      if (refreshToken) {
-        try {
-          const { data } = await axios.post(`${API_URL}/auth/refresh`, { refreshToken });
-          localStorage.setItem('cpns_access_token', data.data.accessToken);
-          localStorage.setItem('cpns_refresh_token', data.data.refreshToken);
-          original.headers.Authorization = `Bearer ${data.data.accessToken}`;
+      if (!refreshToken) {
+        return Promise.reject(err);
+      }
+
+      if (isRefreshing) {
+        return new Promise((resolve, reject) => {
+          failedQueue.push({ resolve, reject });
+        }).then((newToken) => {
+          original.headers.Authorization = `Bearer ${newToken}`;
           return api(original);
-        } catch {
-          localStorage.removeItem('cpns_access_token');
-          localStorage.removeItem('cpns_refresh_token');
-          localStorage.removeItem('cpns_user');
-        }
+        });
+      }
+
+      original._retry = true;
+      isRefreshing = true;
+      try {
+        const { data } = await axios.post(`${API_URL}/auth/refresh`, { refreshToken });
+        const newAccess = data.data.accessToken;
+        const newRefresh = data.data.refreshToken;
+        localStorage.setItem('cpns_access_token', newAccess);
+        localStorage.setItem('cpns_refresh_token', newRefresh);
+        processQueue(null, newAccess);
+        original.headers.Authorization = `Bearer ${newAccess}`;
+        return api(original);
+      } catch (refreshErr) {
+        processQueue(refreshErr, null);
+        localStorage.removeItem('cpns_access_token');
+        localStorage.removeItem('cpns_refresh_token');
+        localStorage.removeItem('cpns_user');
+        return Promise.reject(refreshErr);
+      } finally {
+        isRefreshing = false;
       }
     }
     return Promise.reject(err);

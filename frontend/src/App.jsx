@@ -1,28 +1,29 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import LandingPage from './pages/LandingPage';
-import { LoginPage, RegisterPage, VerifyEmailPage, ForgotPasswordPage } from './pages/AuthPages';
-import {
-  ParticipantOverview,
-  BatchSchedulePage,
-  ParticipantPaymentsPage,
-  ParticipantHistoryPage,
-  ParticipantProfilePage,
-} from './pages/ParticipantDashboard';
-import CatExamPage from './pages/CatExamPage';
-import ExamResultPage from './pages/ExamResultPage';
-import RankingPage from './pages/RankingPage';
-import {
-  AdminOverviewPage,
-  AdminPaymentsPage,
-  AdminBatchesPage,
-  AdminQuestionsPage,
-  AdminMonitoringPage,
-  AdminResultsPage,
-  AdminUsersPage,
-  AdminSettingsPage,
-} from './pages/AdminDashboard';
+import { LoginPage, RegisterPage, VerifyEmailPage, ForgotPasswordPage, ResetPasswordPage } from './pages/AuthPages';
+
+const ParticipantOverview = lazy(() => import('./pages/participant/ParticipantOverview'));
+const BatchSchedulePage = lazy(() => import('./pages/participant/BatchSchedulePage'));
+const ParticipantPaymentsPage = lazy(() => import('./pages/participant/ParticipantPaymentsPage'));
+const ParticipantHistoryPage = lazy(() => import('./pages/participant/ParticipantHistoryPage'));
+const ParticipantProfilePage = lazy(() => import('./pages/participant/ParticipantProfilePage'));
+
+const AdminOverviewPage = lazy(() => import('./pages/admin/AdminOverviewPage'));
+const AdminPaymentsPage = lazy(() => import('./pages/admin/AdminPaymentsPage'));
+const AdminBatchesPage = lazy(() => import('./pages/admin/AdminBatchesPage'));
+const AdminQuestionsPage = lazy(() => import('./pages/admin/AdminQuestionsPage'));
+const AdminMonitoringPage = lazy(() => import('./pages/admin/AdminMonitoringPage'));
+const AdminResultsPage = lazy(() => import('./pages/admin/AdminResultsPage'));
+const AdminUsersPage = lazy(() => import('./pages/admin/AdminUsersPage'));
+const AdminSettingsPage = lazy(() => import('./pages/admin/AdminSettingsPage'));
+
+const CatExamPage = lazy(() => import('./pages/CatExamPage'));
+const ExamResultPage = lazy(() => import('./pages/ExamResultPage'));
+const RankingPage = lazy(() => import('./pages/RankingPage'));
+const DrillingPage = lazy(() => import('./pages/DrillingPage'));
+const VerifyCertificatePage = lazy(() => import('./pages/VerifyCertificatePage'));
 
 function ProtectedRoute({ children, adminOnly = false }) {
   const { user, loading, isAdmin } = useAuth();
@@ -36,16 +37,20 @@ export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
+        <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-slate-600">Memuat halaman...</div>}>
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/verify-email" element={<VerifyEmailPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="/verify-certificate/:attemptId" element={<VerifyCertificatePage />} />
 
           {/* Participant Routes */}
           <Route path="/dashboard" element={<ProtectedRoute><ParticipantOverview /></ProtectedRoute>} />
           <Route path="/dashboard/batches" element={<ProtectedRoute><BatchSchedulePage /></ProtectedRoute>} />
+          <Route path="/dashboard/drilling" element={<ProtectedRoute><DrillingPage /></ProtectedRoute>} />
           <Route path="/dashboard/payments" element={<ProtectedRoute><ParticipantPaymentsPage /></ProtectedRoute>} />
           <Route path="/dashboard/history" element={<ProtectedRoute><ParticipantHistoryPage /></ProtectedRoute>} />
           <Route path="/dashboard/ranking" element={<ProtectedRoute><RankingPage /></ProtectedRoute>} />
@@ -69,6 +74,7 @@ export default function App() {
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
       </BrowserRouter>
     </AuthProvider>
   );

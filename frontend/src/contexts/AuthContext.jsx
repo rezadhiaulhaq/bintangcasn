@@ -32,15 +32,18 @@ export function AuthProvider({ children }) {
       .finally(() => setLoading(false));
   }, []);
 
-  const login = async (email, password) => {
-    const { data } = await api.post('/auth/login', { email, password });
-    const { accessToken, refreshToken, user: u } = data.data;
+  const establishSession = ({ accessToken, refreshToken, user: u }) => {
     localStorage.setItem('cpns_access_token', accessToken);
     localStorage.setItem('cpns_refresh_token', refreshToken);
     localStorage.setItem('cpns_user', JSON.stringify(u));
     setUser(u);
     getSocket();
     return u;
+  };
+
+  const login = async (email, password) => {
+    const { data } = await api.post('/auth/login', { email, password });
+    return establishSession(data.data);
   };
 
   const logout = async () => {
@@ -59,7 +62,7 @@ export function AuthProvider({ children }) {
   const isAdmin = Boolean(user?.roles?.some((r) => r !== 'PARTICIPANT'));
 
   return (
-    <AuthContext.Provider value={{ user, setUser, loading, login, logout, isAdmin }}>
+    <AuthContext.Provider value={{ user, setUser, loading, login, establishSession, logout, isAdmin }}>
       {children}
     </AuthContext.Provider>
   );

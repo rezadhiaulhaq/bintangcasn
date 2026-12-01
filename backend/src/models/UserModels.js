@@ -15,6 +15,12 @@ const User = sequelize.define('User', {
   tableName: 'users',
   paranoid: true,
   deletedAt: 'deleted_at',
+  defaultScope: {
+    attributes: { exclude: ['password_hash', 'refresh_token_hash'] },
+  },
+  scopes: {
+    withSecrets: { attributes: {} },
+  },
   indexes: [{ fields: ['email'] }, { fields: ['whatsapp'] }],
 });
 

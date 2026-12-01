@@ -1,4 +1,4 @@
-const { Op } = require('sequelize');
+const { Op, fn, col, literal } = require('sequelize');
 const {
   sequelize,
   User,
@@ -10,14 +10,25 @@ const {
   Payment,
   PaymentVerification,
   Question,
+  QuestionCategory,
+  QuestionSubcategory,
+  ExamPackage,
+  ExamPackageQuestion,
   ExamAttempt,
+  ExamAnswer,
   ExamViolation,
   ExamResult,
   SystemSetting,
   AuditLog,
+  Voucher,
 } = require('../models');
 const { sendPaymentConfirmedEmail } = require('../utils/mailer');
 const { logAudit } = require('../utils/auditLogger');
+const { createNotification, createNotificationsBulk } = require('../services/notificationService');
+const { sendWhatsApp } = require('../services/whatsappService');
+const { delCache } = require('../services/cacheService');
+const { generateOrGetPackageForBatch } = require('../services/questionPackageService');
+const { finalizeAndScoreAttempt } = require('../services/scoringService');
 
 async function getDashboardStats(req, res) {
   try {
@@ -157,7 +168,18 @@ async function createUser(req, res) {
       transaction: tx,
     });
     await tx.commit();
-    return res.status(201).json({ success: true, message: 'Pengguna berhasil ditambahkan.', data: user });
+    return res.status(201).json({
+      success: true,
+      message: 'Pengguna berhasil ditambahkan.',
+      data: {
+        id: user.id,
+        full_name: user.full_name,
+        email: user.email,
+        whatsapp: user.whatsapp,
+        is_active: user.is_active,
+        email_verified_at: user.email_verified_at,
+      },
+    });
   } catch (err) {
     if (!tx.finished) await tx.rollback();
     return res.status(500).json({ success: false, message: 'Gagal menambahkan pengguna.' });
@@ -260,10 +282,22 @@ async function updateUserRole(req, res) {
       transaction: tx,
     });
     await tx.commit();
+    await delCache(`auth:user:${user.id}`);
     return res.json({ success: true, message: 'Data pengguna berhasil diperbarui.' });
   } catch (err) {
     if (!tx.finished) await tx.rollback();
     return res.status(500).json({ success: false, message: 'Gagal memperbarui pengguna.' });
+  }
+}
+
+async function listPeriods(req, res) {
+  try {
+    const periods = await ExamPeriod.findAll({
+      order: [['start_date', 'DESC'], ['created_at', 'DESC']],
+    });
+    return res.json({ success: true, data: periods });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Gagal memuat daftar periode.' });
   }
 }
 
@@ -284,6 +318,24 @@ async function updatePeriod(req, res) {
     return res.json({ success: true, message: 'Periode diperbarui.', data: period });
   } catch (err) {
     return res.status(500).json({ success: false, message: 'Gagal memperbarui periode.' });
+  }
+}
+
+async function deletePeriod(req, res) {
+  try {
+    const period = await ExamPeriod.findByPk(req.params.id);
+    if (!period) return res.status(404).json({ success: false, message: 'Periode tidak ditemukan.' });
+    const batchCount = await ExamBatch.count({ where: { period_id: period.id } });
+    if (batchCount > 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Periode masih memiliki batch terdaftar. Nonaktifkan periode sebagai gantinya.',
+      });
+    }
+    await period.destroy();
+    return res.json({ success: true, message: 'Periode dihapus.' });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Gagal menghapus periode.' });
   }
 }
 
@@ -383,10 +435,25 @@ async function updateBatch(req, res) {
 
 async function listPayments(req, res) {
   try {
-    const { status, search, page = 1, limit = 20 } = req.query;
+    const { status, search, batch_id, date, page = 1, limit = 20 } = req.query;
     const where = {};
     if (status) where.status = status;
-    if (search) where.transaction_code = { [Op.like]: `%${search}%` };
+    if (batch_id) where.batch_id = batch_id;
+    if (date) {
+      const startDay = new Date(`${date}T00:00:00+07:00`);
+      const endDay = new Date(`${date}T23:59:59+07:00`);
+      where.created_at = { [Op.between]: [startDay, endDay] };
+    }
+    if (search) {
+      const trimmed = search.trim();
+      const numeric = Number(trimmed.replace(/[^\d]/g, ''));
+      where[Op.or] = [
+        { transaction_code: { [Op.like]: `%${trimmed}%` } },
+        { '$user.full_name$': { [Op.like]: `%${trimmed}%` } },
+        { '$user.email$': { [Op.like]: `%${trimmed}%` } },
+        ...(numeric > 0 ? [{ total_amount: numeric }] : []),
+      ];
+    }
 
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
     const limitNum = Math.max(1, Math.min(100, parseInt(limit, 10) || 20));
@@ -403,6 +470,7 @@ async function listPayments(req, res) {
           include: [{ model: User, as: 'admin', attributes: ['full_name'] }],
         },
       ],
+      subQuery: false,
       distinct: true,
       limit: limitNum,
       offset,
@@ -425,10 +493,10 @@ async function listPayments(req, res) {
 async function verifyPayment(req, res) {
   const tx = await sequelize.transaction();
   try {
-    const { decision, notes } = req.body; // APPROVED | REJECTED
-    if (!['APPROVED', 'REJECTED'].includes(decision)) {
+    const { decision, notes } = req.body; // APPROVED | REJECTED | REFUNDED
+    if (!['APPROVED', 'REJECTED', 'REFUNDED'].includes(decision)) {
       await tx.rollback();
-      return res.status(400).json({ success: false, message: 'Keputusan harus APPROVED atau REJECTED.' });
+      return res.status(400).json({ success: false, message: 'Keputusan harus APPROVED, REJECTED, atau REFUNDED.' });
     }
 
     const payment = await Payment.findByPk(req.params.id, {
@@ -445,18 +513,44 @@ async function verifyPayment(req, res) {
       return res.status(404).json({ success: false, message: 'Pembayaran tidak ditemukan.' });
     }
 
-    if (payment.status === 'PAID') {
+    if (decision === 'APPROVED' && payment.status === 'PAID') {
       await tx.rollback();
       return res.status(400).json({ success: false, message: 'Pembayaran ini sudah disetujui sebelumnya.' });
     }
+    if (decision === 'REFUNDED' && payment.status !== 'PAID') {
+      await tx.rollback();
+      return res.status(400).json({ success: false, message: 'Hanya pembayaran berstatus PAID yang dapat di-refund.' });
+    }
 
-    const newPaymentStatus = decision === 'APPROVED' ? 'PAID' : 'REJECTED';
-    const newRegStatus = decision === 'APPROVED' ? 'APPROVED' : 'REJECTED';
+    const batch = await ExamBatch.findByPk(payment.batch_id, { transaction: tx, lock: tx.LOCK.UPDATE });
+
+    // If approving an EXPIRED/REJECTED/REFUNDED payment, ensure batch slot is still available
+    if (decision === 'APPROVED' && ['EXPIRED', 'REJECTED', 'REFUNDED'].includes(payment.status) && batch) {
+      const currentActive = await BatchRegistration.count({
+        where: {
+          batch_id: batch.id,
+          status: { [Op.in]: ['RESERVED', 'WAITING_VERIFICATION', 'APPROVED'] },
+        },
+        transaction: tx,
+      });
+      if (currentActive >= batch.max_participants) {
+        await tx.rollback();
+        return res.status(409).json({
+          success: false,
+          message: 'Slot batch sudah penuh, pembayaran kedaluwarsa/ditolak ini tidak dapat disetujui.',
+        });
+      }
+    }
+
+    const newPaymentStatus =
+      decision === 'APPROVED' ? 'PAID' : decision === 'REFUNDED' ? 'REFUNDED' : 'REJECTED';
+    const newRegStatus =
+      decision === 'APPROVED' ? 'APPROVED' : decision === 'REFUNDED' ? 'CANCELLED' : 'REJECTED';
 
     await payment.update(
       {
         status: newPaymentStatus,
-        paid_at: decision === 'APPROVED' ? new Date() : null,
+        paid_at: decision === 'APPROVED' ? new Date() : payment.paid_at,
       },
       { transaction: tx }
     );
@@ -476,25 +570,22 @@ async function verifyPayment(req, res) {
       { transaction: tx }
     );
 
-    // If rejected, release the slot on ExamBatch
-    if (decision === 'REJECTED') {
-      const batch = await ExamBatch.findByPk(payment.batch_id, { transaction: tx, lock: tx.LOCK.UPDATE });
-      if (batch) {
-        const activeCount = await BatchRegistration.count({
-          where: {
-            batch_id: batch.id,
-            status: { [Op.in]: ['RESERVED', 'WAITING_VERIFICATION', 'APPROVED'] },
-          },
-          transaction: tx,
-        });
-        await batch.update(
-          {
-            registered_count: activeCount,
-            registration_status: activeCount >= batch.max_participants ? 'FULL' : 'OPEN',
-          },
-          { transaction: tx }
-        );
-      }
+    // Recompute batch occupancy accurately
+    if (batch) {
+      const activeCount = await BatchRegistration.count({
+        where: {
+          batch_id: batch.id,
+          status: { [Op.in]: ['RESERVED', 'WAITING_VERIFICATION', 'APPROVED'] },
+        },
+        transaction: tx,
+      });
+      await batch.update(
+        {
+          registered_count: activeCount,
+          registration_status: activeCount >= batch.max_participants ? 'FULL' : 'OPEN',
+        },
+        { transaction: tx }
+      );
     }
 
     await logAudit({
@@ -513,19 +604,53 @@ async function verifyPayment(req, res) {
       sendPaymentConfirmedEmail(payment.user, payment, payment.batch).catch((e) =>
         console.error('Confirmation email error:', e.message)
       );
+      sendWhatsApp({
+        to: payment.user.whatsapp,
+        message: `Halo ${payment.user.full_name}, pembayaran ${payment.transaction_code} (${payment.batch.name}) DISETUJUI. Silakan bersiap mengikuti tryout.`,
+      }).catch(() => {});
     }
 
     const io = req.app.get('io');
+    const notifTitle =
+      decision === 'APPROVED'
+        ? 'Pembayaran Disetujui'
+        : decision === 'REFUNDED'
+          ? 'Pembayaran Di-refund'
+          : 'Pembayaran Ditolak';
+    const notifMsg =
+      decision === 'APPROVED'
+        ? `Pembayaran ${payment.transaction_code} untuk ${payment.batch?.name || 'Batch'} disetujui. Anda siap mengikuti ujian.`
+        : decision === 'REFUNDED'
+          ? `Pembayaran ${payment.transaction_code} telah diproses refund.${notes ? ` Catatan: ${notes}` : ''}`
+          : `Bukti pembayaran ${payment.transaction_code} ditolak.${notes ? ` Alasan: ${notes}` : ' Silakan unggah ulang bukti transfer.'}`;
+    createNotification({
+      userId: payment.user_id,
+      title: notifTitle,
+      message: notifMsg,
+      type: decision === 'APPROVED' ? 'SUCCESS' : decision === 'REJECTED' ? 'ERROR' : 'WARNING',
+      linkUrl: decision === 'APPROVED' ? '/dashboard' : '/dashboard/payments',
+      io,
+    }).catch(() => {});
+
     if (io) {
       io.to(`user:${payment.user_id}`).emit('payment:status_changed', {
         paymentId: payment.id,
         status: newPaymentStatus,
       });
+      if (batch) {
+        io.emit('batch:updated', {
+          batchId: batch.id,
+          registered_count: batch.registered_count,
+          max_participants: batch.max_participants,
+          registration_status: batch.registration_status,
+        });
+      }
     }
 
+    const label = decision === 'APPROVED' ? 'disetujui' : decision === 'REFUNDED' ? 'di-refund' : 'ditolak';
     return res.json({
       success: true,
-      message: `Pembayaran berhasil ${decision === 'APPROVED' ? 'disetujui' : 'ditolak'}.`,
+      message: `Pembayaran berhasil ${label}.`,
     });
   } catch (err) {
     if (!tx.finished) await tx.rollback();
@@ -555,13 +680,44 @@ async function getMonitoring(req, res) {
       where: attemptWhere,
       include: [
         { model: User, as: 'user', attributes: ['id', 'full_name', 'email'] },
-        { model: ExamBatch, as: 'batch', attributes: ['id', 'name', 'exam_date', 'start_time'] },
+        { model: ExamBatch, as: 'batch', attributes: ['id', 'name', 'exam_date', 'start_time', 'duration_minutes'] },
+        { model: ExamPackage, as: 'package', attributes: ['id', 'total_questions'] },
         { model: ExamResult, as: 'result', attributes: ['total_score', 'passed_all'] },
       ],
       distinct: true,
       order: [['updated_at', 'DESC']],
       limit: limitNum,
       offset,
+    });
+
+    const attemptIds = attempts.map((a) => a.id);
+    let answerCountMap = {};
+    if (attemptIds.length > 0) {
+      const counts = await ExamAnswer.findAll({
+        where: {
+          attempt_id: { [Op.in]: attemptIds },
+          selected_option: { [Op.ne]: null },
+        },
+        attributes: ['attempt_id', [fn('COUNT', col('id')), 'cnt']],
+        group: ['attempt_id'],
+        raw: true,
+      });
+      answerCountMap = Object.fromEntries(counts.map((c) => [c.attempt_id, Number(c.cnt || 0)]));
+    }
+
+    const nowMs = Date.now();
+    const enrichedAttempts = attempts.map((a) => {
+      const plain = a.toJSON();
+      const stale =
+        plain.status === 'IN_PROGRESS' &&
+        plain.last_heartbeat_at &&
+        nowMs - new Date(plain.last_heartbeat_at).getTime() > 45000;
+      return {
+        ...plain,
+        connection_status: stale ? 'OFFLINE' : plain.connection_status,
+        answered_count: answerCountMap[plain.id] || 0,
+        total_questions: plain.package?.total_questions || 110,
+      };
     });
 
     const violations = await ExamViolation.findAll({
@@ -574,7 +730,7 @@ async function getMonitoring(req, res) {
     return res.json({
       success: true,
       data: {
-        attempts,
+        attempts: enrichedAttempts,
         totalAttempts: count,
         page: pageNum,
         totalPages: Math.max(1, Math.ceil(count / limitNum)),
@@ -677,24 +833,598 @@ async function reviewFlaggedAttempt(req, res) {
   }
 }
 
+async function forceSubmitAttempt(req, res) {
+  try {
+    const attempt = await ExamAttempt.findByPk(req.params.attemptId);
+    if (!attempt) return res.status(404).json({ success: false, message: 'Sesi ujian tidak ditemukan.' });
+    if (attempt.status !== 'IN_PROGRESS') {
+      return res.status(400).json({ success: false, message: 'Hanya sesi IN_PROGRESS yang dapat di-force submit.' });
+    }
+    const io = req.app.get('io');
+    const result = await finalizeAndScoreAttempt({ attemptId: attempt.id, autoSubmitted: true, io });
+    if (io) {
+      io.to(`user:${attempt.user_id}`).emit('exam:auto_submitted', { attemptId: attempt.id });
+    }
+    await logAudit({
+      userId: req.user.id,
+      action: 'ATTEMPT_FORCE_SUBMITTED',
+      entityType: 'ExamAttempt',
+      entityId: attempt.id,
+      ipAddress: req.ip,
+    });
+    return res.json({ success: true, message: 'Ujian peserta berhasil di-force submit & dinilai.', data: result });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Gagal melakukan force submit.' });
+  }
+}
+
+async function extendAttemptTime(req, res) {
+  try {
+    const extraMinutes = Math.min(60, Math.max(1, parseInt(req.body?.extra_minutes, 10) || 10));
+    const attempt = await ExamAttempt.findByPk(req.params.attemptId);
+    if (!attempt) return res.status(404).json({ success: false, message: 'Sesi ujian tidak ditemukan.' });
+    if (attempt.status !== 'IN_PROGRESS') {
+      return res.status(400).json({ success: false, message: 'Waktu hanya dapat ditambah pada sesi IN_PROGRESS.' });
+    }
+
+    const baseEnd = Math.max(Date.now(), new Date(attempt.server_end_at).getTime());
+    const newEndAt = new Date(baseEnd + extraMinutes * 60 * 1000);
+    await attempt.update({ server_end_at: newEndAt });
+
+    const io = req.app.get('io');
+    if (io) {
+      io.to(`user:${attempt.user_id}`).emit('exam:time_extended', {
+        attemptId: attempt.id,
+        extraMinutes,
+        serverEndAt: newEndAt.toISOString(),
+      });
+    }
+    createNotification({
+      userId: attempt.user_id,
+      title: 'Tambahan Waktu Ujian',
+      message: `Pengawas menambahkan waktu ujian Anda +${extraMinutes} menit.`,
+      type: 'INFO',
+      linkUrl: `/exam/${attempt.id}`,
+      io,
+    }).catch(() => {});
+
+    await logAudit({
+      userId: req.user.id,
+      action: 'ATTEMPT_TIME_EXTENDED',
+      entityType: 'ExamAttempt',
+      entityId: attempt.id,
+      details: { extraMinutes, newEndAt },
+      ipAddress: req.ip,
+    });
+
+    return res.json({
+      success: true,
+      message: `Waktu ujian berhasil ditambah +${extraMinutes} menit.`,
+      data: { server_end_at: newEndAt },
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Gagal menambah waktu ujian.' });
+  }
+}
+
+async function resetAttempt(req, res) {
+  const tx = await sequelize.transaction();
+  try {
+    const attempt = await ExamAttempt.findByPk(req.params.attemptId, {
+      transaction: tx,
+      lock: tx.LOCK.UPDATE,
+    });
+    if (!attempt) {
+      await tx.rollback();
+      return res.status(404).json({ success: false, message: 'Sesi ujian tidak ditemukan.' });
+    }
+
+    const userId = attempt.user_id;
+    const batchId = attempt.batch_id;
+    await ExamResult.destroy({ where: { attempt_id: attempt.id }, transaction: tx });
+    await ExamAnswer.destroy({ where: { attempt_id: attempt.id }, transaction: tx });
+    await ExamViolation.destroy({ where: { attempt_id: attempt.id }, transaction: tx });
+    await attempt.destroy({ transaction: tx });
+
+    await logAudit({
+      userId: req.user.id,
+      action: 'ATTEMPT_RESET',
+      entityType: 'ExamAttempt',
+      entityId: attempt.id,
+      details: { targetUserId: userId, batchId },
+      ipAddress: req.ip,
+      transaction: tx,
+    });
+    await tx.commit();
+
+    const io = req.app.get('io');
+    createNotification({
+      userId,
+      title: 'Sesi Ujian Direset Pengawas',
+      message: 'Sesi ujian Anda telah direset oleh pengawas. Anda dapat memulai ulang ujian dari Dashboard.',
+      type: 'WARNING',
+      linkUrl: '/dashboard',
+      io,
+    }).catch(() => {});
+
+    return res.json({ success: true, message: 'Sesi ujian peserta berhasil direset.' });
+  } catch (err) {
+    if (!tx.finished) await tx.rollback();
+    return res.status(500).json({ success: false, message: 'Gagal mereset sesi ujian.' });
+  }
+}
+
+async function listBatchParticipants(req, res) {
+  try {
+    const batch = await ExamBatch.findByPk(req.params.id);
+    if (!batch) return res.status(404).json({ success: false, message: 'Batch tidak ditemukan.' });
+
+    const regs = await BatchRegistration.findAll({
+      where: { batch_id: batch.id },
+      include: [
+        { model: User, as: 'user', attributes: ['id', 'full_name', 'email', 'whatsapp'] },
+        { model: Payment, as: 'payment', attributes: ['id', 'transaction_code', 'status', 'total_amount', 'voucher_code'] },
+        {
+          model: ExamAttempt,
+          as: 'attempt',
+          attributes: ['id', 'status', 'violation_count'],
+          include: [{ model: ExamResult, as: 'result', attributes: ['total_score', 'passed_all'] }],
+        },
+      ],
+      order: [['created_at', 'DESC']],
+    });
+
+    return res.json({ success: true, data: { batch, participants: regs } });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Gagal memuat peserta batch.' });
+  }
+}
+
+async function rescheduleRegistration(req, res) {
+  const tx = await sequelize.transaction();
+  try {
+    const { target_batch_id } = req.body;
+    const reg = await BatchRegistration.findByPk(req.params.id, {
+      transaction: tx,
+      lock: tx.LOCK.UPDATE,
+    });
+    if (!reg) {
+      await tx.rollback();
+      return res.status(404).json({ success: false, message: 'Pendaftaran tidak ditemukan.' });
+    }
+    if (reg.batch_id === target_batch_id) {
+      await tx.rollback();
+      return res.status(400).json({ success: false, message: 'Batch tujuan sama dengan batch saat ini.' });
+    }
+
+    const existingAttempt = await ExamAttempt.findOne({ where: { registration_id: reg.id }, transaction: tx });
+    if (existingAttempt) {
+      await tx.rollback();
+      return res.status(400).json({ success: false, message: 'Peserta sudah memulai ujian, tidak dapat dipindah batch.' });
+    }
+
+    const [sourceBatch, targetBatch] = await Promise.all([
+      ExamBatch.findByPk(reg.batch_id, { transaction: tx, lock: tx.LOCK.UPDATE }),
+      ExamBatch.findByPk(target_batch_id, { transaction: tx, lock: tx.LOCK.UPDATE }),
+    ]);
+
+    if (!targetBatch || ['CANCELLED', 'COMPLETED'].includes(targetBatch.exam_status)) {
+      await tx.rollback();
+      return res.status(400).json({ success: false, message: 'Batch tujuan tidak tersedia.' });
+    }
+
+    const targetActive = await BatchRegistration.count({
+      where: {
+        batch_id: targetBatch.id,
+        status: { [Op.in]: ['RESERVED', 'WAITING_VERIFICATION', 'APPROVED'] },
+      },
+      transaction: tx,
+    });
+    if (targetActive >= targetBatch.max_participants) {
+      await tx.rollback();
+      return res.status(409).json({ success: false, message: 'Kuota batch tujuan sudah penuh.' });
+    }
+
+    await reg.update({ batch_id: targetBatch.id }, { transaction: tx });
+    await Payment.update({ batch_id: targetBatch.id }, { where: { registration_id: reg.id }, transaction: tx });
+
+    for (const b of [sourceBatch, targetBatch].filter(Boolean)) {
+      const cnt = await BatchRegistration.count({
+        where: { batch_id: b.id, status: { [Op.in]: ['RESERVED', 'WAITING_VERIFICATION', 'APPROVED'] } },
+        transaction: tx,
+      });
+      await b.update(
+        { registered_count: cnt, registration_status: cnt >= b.max_participants ? 'FULL' : 'OPEN' },
+        { transaction: tx }
+      );
+    }
+
+    await logAudit({
+      userId: req.user.id,
+      action: 'REGISTRATION_RESCHEDULED',
+      entityType: 'BatchRegistration',
+      entityId: reg.id,
+      details: { fromBatchId: sourceBatch?.id, toBatchId: targetBatch.id },
+      ipAddress: req.ip,
+      transaction: tx,
+    });
+    await tx.commit();
+
+    const io = req.app.get('io');
+    createNotification({
+      userId: reg.user_id,
+      title: 'Jadwal Batch Dipindahkan',
+      message: `Pendaftaran Anda dipindahkan ke ${targetBatch.name} (${targetBatch.exam_date} ${targetBatch.start_time.slice(0, 5)} WIB).`,
+      type: 'INFO',
+      linkUrl: '/dashboard',
+      io,
+    }).catch(() => {});
+
+    if (io) {
+      [sourceBatch, targetBatch].filter(Boolean).forEach((b) => {
+        io.emit('batch:updated', {
+          batchId: b.id,
+          registered_count: b.registered_count,
+          max_participants: b.max_participants,
+          registration_status: b.registration_status,
+        });
+      });
+    }
+
+    return res.json({ success: true, message: `Peserta berhasil dipindahkan ke ${targetBatch.name}.` });
+  } catch (err) {
+    if (!tx.finished) await tx.rollback();
+    return res.status(500).json({ success: false, message: 'Gagal memindahkan jadwal peserta.' });
+  }
+}
+
+async function getBatchPackage(req, res) {
+  try {
+    const batch = await ExamBatch.findByPk(req.params.id, {
+      include: [{ model: ExamPeriod, as: 'period' }],
+    });
+    if (!batch) return res.status(404).json({ success: false, message: 'Batch tidak ditemukan.' });
+
+    const tx = await sequelize.transaction();
+    let pkg;
+    try {
+      pkg = await generateOrGetPackageForBatch(batch.id, batch.period, tx);
+      await tx.commit();
+    } catch (e) {
+      if (!tx.finished) await tx.rollback();
+      throw e;
+    }
+
+    const pkgQuestions = await ExamPackageQuestion.findAll({
+      where: { package_id: pkg.id },
+      include: [
+        {
+          model: Question,
+          as: 'question',
+          attributes: ['id', 'question_text', 'difficulty', 'usage_count'],
+          include: [
+            { model: QuestionCategory, as: 'category', attributes: ['id', 'code', 'name'] },
+            { model: QuestionSubcategory, as: 'subcategory', attributes: ['id', 'name'] },
+          ],
+        },
+      ],
+      order: [['question_order', 'ASC']],
+    });
+
+    const qIds = pkgQuestions.map((pq) => pq.question_id);
+    let analyticsMap = {};
+    if (qIds.length > 0) {
+      const stats = await ExamAnswer.findAll({
+        where: {
+          question_id: { [Op.in]: qIds },
+          score_awarded: { [Op.ne]: null },
+        },
+        attributes: [
+          'question_id',
+          [fn('COUNT', col('id')), 'attempts'],
+          [fn('SUM', literal('CASE WHEN score_awarded = 5 THEN 1 ELSE 0 END')), 'full_count'],
+        ],
+        group: ['question_id'],
+        raw: true,
+      });
+      analyticsMap = Object.fromEntries(
+        stats.map((s) => {
+          const att = Number(s.attempts || 0);
+          const full = Number(s.full_count || 0);
+          return [s.question_id, { attempts: att, correct_rate: att > 0 ? Math.round((full / att) * 100) : null }];
+        })
+      );
+    }
+
+    const startedAttemptsCount = await ExamAttempt.count({ where: { batch_id: batch.id } });
+
+    return res.json({
+      success: true,
+      data: {
+        package: pkg,
+        startedAttemptsCount,
+        questions: pkgQuestions.map((pq) => ({
+          id: pq.id,
+          question_order: pq.question_order,
+          question_id: pq.question_id,
+          category_code: pq.question?.category?.code,
+          subcategory_name: pq.question?.subcategory?.name || '-',
+          difficulty: pq.question?.difficulty,
+          question_text: pq.question?.question_text,
+          analytics: analyticsMap[pq.question_id] || { attempts: 0, correct_rate: null },
+        })),
+      },
+    });
+  } catch (err) {
+    console.error('getBatchPackage error:', err);
+    return res.status(500).json({ success: false, message: err.message || 'Gagal memuat paket soal batch.' });
+  }
+}
+
+async function replacePackageQuestion(req, res) {
+  const tx = await sequelize.transaction();
+  try {
+    const { package_question_id, new_question_id } = req.body;
+    const pkg = await ExamPackage.findOne({ where: { batch_id: req.params.id }, transaction: tx });
+    if (!pkg) {
+      await tx.rollback();
+      return res.status(404).json({ success: false, message: 'Paket soal batch belum dibuat.' });
+    }
+
+    const startedCount = await ExamAttempt.count({ where: { batch_id: req.params.id }, transaction: tx });
+    if (startedCount > 0) {
+      await tx.rollback();
+      return res.status(400).json({
+        success: false,
+        message: 'Paket soal tidak dapat diubah karena sudah ada peserta yang memulai ujian.',
+      });
+    }
+
+    const slot = await ExamPackageQuestion.findOne({
+      where: { id: package_question_id, package_id: pkg.id },
+      transaction: tx,
+    });
+    if (!slot) {
+      await tx.rollback();
+      return res.status(404).json({ success: false, message: 'Slot soal tidak ditemukan.' });
+    }
+
+    const duplicate = await ExamPackageQuestion.findOne({
+      where: { package_id: pkg.id, question_id: new_question_id },
+      transaction: tx,
+    });
+    if (duplicate) {
+      await tx.rollback();
+      return res.status(409).json({ success: false, message: 'Soal pengganti sudah ada di dalam paket ini.' });
+    }
+
+    const newQ = await Question.findByPk(new_question_id, { transaction: tx });
+    if (!newQ || !newQ.is_active) {
+      await tx.rollback();
+      return res.status(400).json({ success: false, message: 'Soal pengganti tidak ditemukan atau nonaktif.' });
+    }
+
+    await slot.update({ question_id: newQ.id }, { transaction: tx });
+    await logAudit({
+      userId: req.user.id,
+      action: 'PACKAGE_QUESTION_REPLACED',
+      entityType: 'ExamPackage',
+      entityId: pkg.id,
+      details: { order: slot.question_order, newQuestionId: newQ.id },
+      ipAddress: req.ip,
+      transaction: tx,
+    });
+    await tx.commit();
+    return res.json({ success: true, message: `Soal nomor urut ${slot.question_order} berhasil diganti.` });
+  } catch (err) {
+    if (!tx.finished) await tx.rollback();
+    return res.status(500).json({ success: false, message: 'Gagal mengganti soal pada paket.' });
+  }
+}
+
+async function listVouchers(req, res) {
+  try {
+    const vouchers = await Voucher.findAll({ order: [['created_at', 'DESC']] });
+    return res.json({ success: true, data: vouchers });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Gagal memuat daftar voucher.' });
+  }
+}
+
+async function createVoucher(req, res) {
+  try {
+    const payload = {
+      ...req.body,
+      code: String(req.body.code || '').trim().toUpperCase(),
+      discount_value: Number(req.body.discount_value || 0),
+      max_uses: req.body.max_uses ? Number(req.body.max_uses) : null,
+      min_purchase: Number(req.body.min_purchase || 0),
+      valid_from: req.body.valid_from || null,
+      valid_until: req.body.valid_until || null,
+    };
+    if (!payload.code) return res.status(400).json({ success: false, message: 'Kode voucher wajib diisi.' });
+    const voucher = await Voucher.create(payload);
+    return res.status(201).json({ success: true, message: 'Voucher berhasil dibuat.', data: voucher });
+  } catch (err) {
+    return res.status(400).json({ success: false, message: err.message || 'Gagal membuat voucher.' });
+  }
+}
+
+async function updateVoucher(req, res) {
+  try {
+    const voucher = await Voucher.findByPk(req.params.id);
+    if (!voucher) return res.status(404).json({ success: false, message: 'Voucher tidak ditemukan.' });
+    const payload = { ...req.body };
+    if (payload.code) payload.code = String(payload.code).trim().toUpperCase();
+    if (payload.max_uses === '') payload.max_uses = null;
+    if (payload.valid_from === '') payload.valid_from = null;
+    if (payload.valid_until === '') payload.valid_until = null;
+    await voucher.update(payload);
+    return res.json({ success: true, message: 'Voucher diperbarui.', data: voucher });
+  } catch (err) {
+    return res.status(400).json({ success: false, message: 'Gagal memperbarui voucher.' });
+  }
+}
+
+async function deleteVoucher(req, res) {
+  try {
+    const voucher = await Voucher.findByPk(req.params.id);
+    if (!voucher) return res.status(404).json({ success: false, message: 'Voucher tidak ditemukan.' });
+    await voucher.destroy();
+    return res.json({ success: true, message: 'Voucher dihapus.' });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Gagal menghapus voucher.' });
+  }
+}
+
+async function testWhatsAppGateway(req, res) {
+  try {
+    const to = req.body?.phone || req.user?.whatsapp;
+    const result = await sendWhatsApp({
+      to,
+      message: `[Bintang CASN] Tes koneksi WhatsApp Gateway berhasil pada ${new Date().toLocaleString('id-ID')}.`,
+      force: true,
+    });
+    return res.json({ success: true, message: 'Tes WhatsApp diproses.', data: result });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Gagal mengetes WhatsApp Gateway.' });
+  }
+}
+
+async function broadcastAnnouncement(req, res) {
+  try {
+    const {
+      title,
+      message,
+      level = 'INFO',
+      link_url = null,
+      show_banner = true,
+      send_notification = true,
+    } = req.validatedBody;
+    const io = req.app.get('io');
+    const cleanLink = link_url && String(link_url).trim() ? String(link_url).trim() : null;
+
+    let announcement = null;
+    if (show_banner) {
+      announcement = {
+        id: `ann-${Date.now()}`,
+        title: title.trim(),
+        message: message.trim(),
+        level,
+        link_url: cleanLink,
+        active: true,
+        published_at: new Date().toISOString(),
+        published_by: req.user.full_name,
+      };
+      const [row, created] = await SystemSetting.findOrCreate({
+        where: { setting_key: 'active_announcement' },
+        defaults: {
+          setting_key: 'active_announcement',
+          setting_value: JSON.stringify(announcement),
+          description: 'Banner pengumuman aktif untuk peserta',
+        },
+      });
+      if (!created) await row.update({ setting_value: JSON.stringify(announcement) });
+      if (io) io.emit('announcement:updated', announcement);
+    }
+
+    let notifiedCount = 0;
+    if (send_notification) {
+      const participants = await User.findAll({
+        where: { is_active: true },
+        include: [{ model: Role, as: 'roles', where: { name: 'PARTICIPANT' }, attributes: [] }],
+        attributes: ['id'],
+      });
+      if (participants.length > 0) {
+        const notifType = level === 'WARNING' ? 'WARNING' : level === 'SUCCESS' ? 'SUCCESS' : 'INFO';
+        await createNotificationsBulk(
+          participants.map((p) => ({
+            userId: p.id,
+            title: title.trim(),
+            message: message.trim(),
+            type: notifType,
+            linkUrl: cleanLink || '/dashboard',
+          })),
+          { io }
+        );
+        notifiedCount = participants.length;
+      }
+    }
+
+    await logAudit({
+      userId: req.user.id,
+      action: 'ANNOUNCEMENT_BROADCAST',
+      entityType: 'SystemSetting',
+      details: { title, level, show_banner, send_notification, notifiedCount },
+      ipAddress: req.ip,
+    });
+
+    return res.json({
+      success: true,
+      message: `Pengumuman berhasil dikirim (${notifiedCount} peserta ternotifikasi).`,
+      data: { announcement, notifiedCount },
+    });
+  } catch (err) {
+    console.error('broadcastAnnouncement error:', err);
+    return res.status(500).json({ success: false, message: 'Gagal mengirim broadcast pengumuman.' });
+  }
+}
+
+async function clearActiveAnnouncement(req, res) {
+  try {
+    const row = await SystemSetting.findOne({ where: { setting_key: 'active_announcement' } });
+    if (row) {
+      await row.update({ setting_value: JSON.stringify({ active: false }) });
+    }
+    const io = req.app.get('io');
+    if (io) io.emit('announcement:updated', null);
+
+    await logAudit({
+      userId: req.user.id,
+      action: 'ANNOUNCEMENT_CLEARED',
+      entityType: 'SystemSetting',
+      ipAddress: req.ip,
+    });
+    return res.json({ success: true, message: 'Banner pengumuman dinonaktifkan.' });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Gagal menonaktifkan pengumuman.' });
+  }
+}
+
 module.exports = {
   getDashboardStats,
   listUsers,
   createUser,
   updateUserRole,
   deleteUser,
+  listPeriods,
   createPeriod,
   updatePeriod,
+  deletePeriod,
   createBatch,
   generateDailyBatches,
   updateBatch,
   deleteBatch,
+  listBatchParticipants,
+  rescheduleRegistration,
+  getBatchPackage,
+  replacePackageQuestion,
   listPayments,
   verifyPayment,
   getMonitoring,
   reviewFlaggedAttempt,
+  forceSubmitAttempt,
+  extendAttemptTime,
+  resetAttempt,
   getSettings,
   updateSettings,
   uploadQrisImage,
+  testWhatsAppGateway,
   getAuditLogs,
+  listVouchers,
+  createVoucher,
+  updateVoucher,
+  deleteVoucher,
+  broadcastAnnouncement,
+  clearActiveAnnouncement,
 };

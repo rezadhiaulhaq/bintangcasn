@@ -62,6 +62,7 @@ const ExamAnswer = sequelize.define('ExamAnswer', {
   selected_option: { type: DataTypes.ENUM('A', 'B', 'C', 'D', 'E'), allowNull: true },
   is_doubtful: { type: DataTypes.BOOLEAN, defaultValue: false },
   score_awarded: { type: DataTypes.INTEGER, allowNull: true },
+  time_spent_seconds: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
   answered_at: { type: DataTypes.DATE, allowNull: true },
 }, {
   tableName: 'exam_answers',
@@ -127,6 +128,42 @@ const ExamActivityLog = sequelize.define('ExamActivityLog', {
   indexes: [{ fields: ['attempt_id'] }],
 });
 
+const ExamResultCategory = sequelize.define('ExamResultCategory', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  result_id: { type: DataTypes.UUID, allowNull: false },
+  category_code: { type: DataTypes.STRING(30), allowNull: false },
+  category_name: { type: DataTypes.STRING(100), allowNull: false },
+  question_count: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  score: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  max_score: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  passing_grade: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  passed: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+}, {
+  tableName: 'exam_result_categories',
+  indexes: [{ fields: ['result_id'] }, { unique: true, fields: ['result_id', 'category_code'] }],
+});
+
+const DrillingSession = sequelize.define('DrillingSession', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  user_id: { type: DataTypes.UUID, allowNull: false },
+  category_code: { type: DataTypes.STRING(30), allowNull: false },
+  subcategory_id: { type: DataTypes.INTEGER, allowNull: true },
+  difficulty: { type: DataTypes.STRING(20), allowNull: true },
+  question_count: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 15 },
+  duration_minutes: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 15 },
+  question_ids_json: { type: DataTypes.JSON, allowNull: false },
+  answers_json: { type: DataTypes.JSON, allowNull: true },
+  score: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  max_score: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  correct_count: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  status: { type: DataTypes.ENUM('IN_PROGRESS', 'COMPLETED'), allowNull: false, defaultValue: 'IN_PROGRESS' },
+  started_at: { type: DataTypes.DATE, allowNull: false },
+  completed_at: { type: DataTypes.DATE, allowNull: true },
+}, {
+  tableName: 'drilling_sessions',
+  indexes: [{ fields: ['user_id'] }, { fields: ['status'] }],
+});
+
 module.exports = {
   ExamPackage,
   ExamPackageQuestion,
@@ -135,4 +172,6 @@ module.exports = {
   ExamResult,
   ExamViolation,
   ExamActivityLog,
+  ExamResultCategory,
+  DrillingSession,
 };

@@ -8,30 +8,37 @@ if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
 }
 
-const imageStorage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    const sub = path.join(uploadDir, 'images');
-    if (!fs.existsSync(sub)) fs.mkdirSync(sub, { recursive: true });
-    cb(null, sub);
-  },
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase();
-    cb(null, `${Date.now()}-${crypto.randomBytes(6).toString('hex')}${ext}`);
-  },
-});
+const ALLOWED_EXT = ['.jpg', '.jpeg', '.png', '.webp'];
+const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp'];
 
-const uploadImage = multer({
-  storage: imageStorage,
-  limits: { fileSize: 5 * 1024 * 1024 },
-  fileFilter: (req, file, cb) => {
-    const allowed = ['.jpg', '.jpeg', '.png', '.webp'];
-    const ext = path.extname(file.originalname).toLowerCase();
-    if (!allowed.includes(ext)) {
-      return cb(new Error('Format gambar harus JPG, JPEG, PNG, atau WEBP.'));
-    }
-    cb(null, true);
-  },
-});
+function createDiskImageUpload(subFolder) {
+  const storage = multer.diskStorage({
+    destination: (req, file, cb) => {
+      const target = path.join(uploadDir, subFolder);
+      if (!fs.existsSync(target)) fs.mkdirSync(target, { recursive: true });
+      cb(null, target);
+    },
+    filename: (req, file, cb) => {
+      const ext = path.extname(file.originalname).toLowerCase();
+      cb(null, `${Date.now()}-${crypto.randomBytes(6).toString('hex')}${ext}`);
+    },
+  });
+
+  return multer({
+    storage,
+    limits: { fileSize: 5 * 1024 * 1024 },
+    fileFilter: (req, file, cb) => {
+      const ext = path.extname(file.originalname).toLowerCase();
+      if (!ALLOWED_EXT.includes(ext) || !ALLOWED_MIME.includes(file.mimetype)) {
+        return cb(new Error('Format gambar harus JPG, JPEG, PNG, atau WEBP yang valid.'));
+      }
+      cb(null, true);
+    },
+  });
+}
+
+const uploadImage = createDiskImageUpload('images');
+const uploadProof = createDiskImageUpload(path.join('private', 'proofs'));
 
 const uploadExcel = multer({
   storage: multer.memoryStorage(),
@@ -45,4 +52,4 @@ const uploadExcel = multer({
   },
 });
 
-module.exports = { uploadImage, uploadExcel };
+module.exports = { uploadImage, uploadProof, uploadExcel };

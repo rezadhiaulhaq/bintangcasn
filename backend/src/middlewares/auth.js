@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const env = require('../config/env');
 const { User, Role, Permission } = require('../models');
+const { getCache, setCache } = require('../services/cacheService');
 
 async function authenticate(req, res, next) {
   try {
@@ -10,6 +11,16 @@ async function authenticate(req, res, next) {
     }
     const token = authHeader.split(' ')[1];
     const decoded = jwt.verify(token, env.jwt.secret);
+
+    const cacheKey = `auth:user:${decoded.userId}`;
+    const cached = await getCache(cacheKey);
+    if (cached) {
+      if (!cached.is_active) {
+        return res.status(401).json({ success: false, message: 'Akun tidak ditemukan atau dinonaktifkan.' });
+      }
+      req.user = cached;
+      return next();
+    }
 
     const user = await User.findByPk(decoded.userId, {
       include: [
@@ -31,15 +42,19 @@ async function authenticate(req, res, next) {
       (r.permissions || []).forEach((p) => permissionCodes.add(p.code));
     });
 
-    req.user = {
+    const userPayload = {
       id: user.id,
       full_name: user.full_name,
       email: user.email,
       whatsapp: user.whatsapp,
       email_verified_at: user.email_verified_at,
+      is_active: user.is_active,
       roles: roleNames,
       permissions: Array.from(permissionCodes),
     };
+    await setCache(cacheKey, userPayload, 30);
+
+    req.user = userPayload;
     next();
   } catch (err) {
     return res.status(401).json({ success: false, message: 'Sesi tidak valid atau telah berakhir.' });

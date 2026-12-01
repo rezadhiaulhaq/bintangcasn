@@ -14,7 +14,11 @@ export default function LandingPage() {
   const [price, setPrice] = useState(25000);
 
   useEffect(() => {
-    api.get('/batches').then((res) => setBatches((res.data.data || []).slice(0, 7))).catch(() => {});
+    api.get('/batches').then((res) => {
+      const all = res.data.data || [];
+      const open = all.filter((b) => b.registration_status === 'OPEN');
+      setBatches((open.length > 0 ? open : all).slice(0, 8));
+    }).catch(() => {});
     api.get('/payments/qris-info').then((res) => {
       if (res.data.data?.tryout_price) setPrice(Number(res.data.data.tryout_price));
     }).catch(() => {});
@@ -220,9 +224,21 @@ export default function LandingPage() {
                       <Clock className="w-4 h-4" /> {formatTimeShort(b.start_time)}–{formatTimeShort(b.end_time)} WIB
                     </p>
                   </div>
-                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                    <span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" /> {b.registered_count}/{b.max_participants}</span>
-                    <span>{b.duration_minutes} menit</span>
+                  <div className="mt-4 pt-3 border-t border-slate-100 space-y-2.5">
+                    <div className="flex items-center justify-between text-xs text-slate-500">
+                      <span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" /> {b.registered_count}/{b.max_participants}</span>
+                      <span className="font-semibold text-slate-700">
+                        {b.is_free || b.period?.is_free ? 'GRATIS' : formatRupiah(b.price ?? b.period?.price ?? price)}
+                      </span>
+                    </div>
+                    {remaining > 0 && b.registration_status === 'OPEN' && (
+                      <Link
+                        to={user ? (isAdmin ? '/admin/batches' : `/dashboard/batches?batch=${b.id}`) : `/register?batch=${b.id}`}
+                        className="w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 transition"
+                      >
+                        Beli Paket / Daftar <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
+                    )}
                   </div>
                 </div>
               );
@@ -256,10 +272,10 @@ export default function LandingPage() {
               <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Sertifikat / Ringkasan Skor Digital</li>
             </ul>
             <Link
-              to="/register"
+              to={user ? (isAdmin ? '/admin/batches' : '/dashboard/batches') : '/register'}
               className="mt-7 w-full inline-flex justify-center items-center gap-2 px-5 py-3 rounded-xl bg-blue-600 text-white font-bold hover:bg-blue-700 transition"
             >
-              Daftar & Pilih Batch
+              Beli Paket & Daftar Batch
             </Link>
           </div>
         </div>

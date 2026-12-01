@@ -3,7 +3,7 @@ const sequelize = require('../config/database');
 
 const QuestionCategory = sequelize.define('QuestionCategory', {
   id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
-  code: { type: DataTypes.ENUM('TWK', 'TIU', 'TKP'), allowNull: false, unique: true },
+  code: { type: DataTypes.STRING(30), allowNull: false, unique: true },
   name: { type: DataTypes.STRING(100), allowNull: false },
   description: { type: DataTypes.TEXT, allowNull: true },
 }, { tableName: 'question_categories' });
@@ -24,6 +24,8 @@ const Question = sequelize.define('Question', {
   subcategory_id: { type: DataTypes.INTEGER, allowNull: true },
   difficulty: { type: DataTypes.ENUM('EASY', 'MEDIUM', 'HARD'), defaultValue: 'MEDIUM' },
   question_text: { type: DataTypes.TEXT('long'), allowNull: false },
+  image_url: { type: DataTypes.STRING(255), allowNull: true },
+  video_url: { type: DataTypes.STRING(255), allowNull: true },
   explanation: { type: DataTypes.TEXT('long'), allowNull: true },
   reference_source: { type: DataTypes.STRING(255), allowNull: true },
   tags: { type: DataTypes.STRING(255), allowNull: true },
@@ -51,6 +53,7 @@ const QuestionOption = sequelize.define('QuestionOption', {
   question_id: { type: DataTypes.UUID, allowNull: false },
   option_label: { type: DataTypes.ENUM('A', 'B', 'C', 'D', 'E'), allowNull: false },
   option_text: { type: DataTypes.TEXT, allowNull: false },
+  image_url: { type: DataTypes.STRING(255), allowNull: true },
   is_correct: { type: DataTypes.BOOLEAN, defaultValue: false }, // Used for TWK/TIU
   weight: { type: DataTypes.INTEGER, defaultValue: 0 }, // 5 for TWK/TIU correct, 1..5 for TKP
 }, {
@@ -61,9 +64,38 @@ const QuestionOption = sequelize.define('QuestionOption', {
   ],
 });
 
+const QuestionReport = sequelize.define('QuestionReport', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  question_id: { type: DataTypes.UUID, allowNull: false },
+  attempt_id: { type: DataTypes.UUID, allowNull: true },
+  user_id: { type: DataTypes.UUID, allowNull: false },
+  reason: {
+    type: DataTypes.ENUM('KUNCI_SALAH', 'TYPO_SOAL', 'GAMBAR_RUSAK', 'PEMBAHASAN_KURANG', 'LAINNYA'),
+    allowNull: false,
+    defaultValue: 'KUNCI_SALAH',
+  },
+  description: { type: DataTypes.TEXT, allowNull: false },
+  status: {
+    type: DataTypes.ENUM('OPEN', 'REVIEWED', 'RESOLVED', 'REJECTED'),
+    allowNull: false,
+    defaultValue: 'OPEN',
+  },
+  admin_notes: { type: DataTypes.TEXT, allowNull: true },
+  reviewed_by: { type: DataTypes.UUID, allowNull: true },
+  reviewed_at: { type: DataTypes.DATE, allowNull: true },
+}, {
+  tableName: 'question_reports',
+  indexes: [
+    { fields: ['question_id'] },
+    { fields: ['status'] },
+    { fields: ['user_id'] },
+  ],
+});
+
 module.exports = {
   QuestionCategory,
   QuestionSubcategory,
   Question,
   QuestionOption,
+  QuestionReport,
 };

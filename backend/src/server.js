@@ -16,6 +16,20 @@ async function bootstrap() {
       cors: { origin: env.corsOrigin, credentials: true },
     });
 
+    if (process.env.REDIS_URL) {
+      try {
+        const { createClient } = require('redis');
+        const { createAdapter } = require('@socket.io/redis-adapter');
+        const pubClient = createClient({ url: process.env.REDIS_URL });
+        const subClient = pubClient.duplicate();
+        await Promise.all([pubClient.connect(), subClient.connect()]);
+        io.adapter(createAdapter(pubClient, subClient));
+        console.log('Socket.IO Redis Adapter connected.');
+      } catch (redisErr) {
+        console.warn('Socket.IO Redis Adapter skipped (fallback in-memory):', redisErr.message);
+      }
+    }
+
     app.set('io', io);
     setupSockets(io);
     startBackgroundJobs(io);

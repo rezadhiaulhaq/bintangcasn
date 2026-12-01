@@ -1,17 +1,25 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   Clock, Wifi, WifiOff, ShieldAlert, Maximize, ChevronLeft,
-  ChevronRight, Flag, Send, Grid, X, RotateCcw
+  ChevronRight, Flag, Send, Grid, X, RotateCcw, ZoomIn
 } from 'lucide-react';
-import api from '../services/api';
+import api, { BASE_ORIGIN } from '../services/api';
 import { getSocket } from '../services/socket';
 import { useAuth } from '../contexts/AuthContext';
 import { formatSeconds } from '../utils/formatters';
+import RichContent from '../components/RichContent';
+
+function resolveImg(url) {
+  if (!url) return '';
+  if (url.startsWith('http://') || url.startsWith('https://')) return url;
+  return `${BASE_ORIGIN}${url}`;
+}
 
 export default function CatExamPage() {
   const { attemptId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
 
   const [loading, setLoading] = useState(true);
@@ -23,9 +31,19 @@ export default function CatExamPage() {
   const [savingStatus, setSavingStatus] = useState('Tersimpan');
   const [policyAccepted, setPolicyAccepted] = useState(false);
   const [warningMsg, setWarningMsg] = useState('');
+  const [infoNotice, setInfoNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [confirmModalOpen, setConfirmModalOpen] = useState(false);
+  const [zoomImgUrl, setZoomImgUrl] = useState(null);
   const [fontSize, setFontSize] = useState('base'); // sm | base | lg
   const [mobileGridOpen, setMobileGridOpen] = useState(false);
+
+  const tokenStorageKey = `cpns_exam_token_${attemptId}`;
+  const examTokenRef = useRef(location.state?.examToken || sessionStorage.getItem(tokenStorageKey) || '');
+  const lastViolationAtRef = useRef(0);
+  const takeoverHandledRef = useRef(false);
+  const questionTimeRef = useRef({});
+  const dirtyTimeIdsRef = useRef(new Set());
 
   const offlineStorageKey = `cpns_offline_answers_${attemptId}`;
   const offlineQueueRef = useRef((() => {
@@ -38,22 +56,47 @@ export default function CatExamPage() {
   })());
   const serverOffsetMsRef = useRef(0);
 
+  const getExamHeaders = useCallback(() => (
+    examTokenRef.current ? { 'x-exam-token': examTokenRef.current } : {}
+  ), []);
+
+  const handleSessionTakeover = useCallback((err) => {
+    if (err?.response?.status === 409 && !takeoverHandledRef.current) {
+      takeoverHandledRef.current = true;
+      alert(err.response?.data?.message || 'Sesi ujian diambil alih oleh tab atau perangkat lain.');
+      navigate('/dashboard');
+      return true;
+    }
+    return false;
+  }, [navigate]);
+
   const loadExam = useCallback(async () => {
     try {
-      const res = await api.get(`/exams/${attemptId}/questions`);
+      const res = await api.get(`/exams/${attemptId}/questions`, { headers: getExamHeaders() });
       const { attempt, serverNow, questions: qs } = res.data.data;
+      if (attempt.exam_token) {
+        examTokenRef.current = attempt.exam_token;
+        sessionStorage.setItem(tokenStorageKey, attempt.exam_token);
+      }
       setAttemptInfo(attempt);
       setQuestions(qs);
+      const tMap = {};
+      qs.forEach((q) => {
+        tMap[q.question_id] = q.time_spent_seconds || 0;
+      });
+      questionTimeRef.current = tMap;
       serverOffsetMsRef.current = new Date(serverNow).getTime() - Date.now();
       const endMs = new Date(attempt.server_end_at).getTime();
       setRemainingSec(Math.max(0, Math.floor((endMs - (Date.now() + serverOffsetMsRef.current)) / 1000)));
     } catch (err) {
-      alert(err.response?.data?.message || 'Gagal memuat sesi ujian.');
-      navigate('/dashboard');
+      if (!handleSessionTakeover(err)) {
+        alert(err.response?.data?.message || 'Gagal memuat sesi ujian.');
+        navigate('/dashboard');
+      }
     } finally {
       setLoading(false);
     }
-  }, [attemptId, navigate]);
+  }, [attemptId, navigate, getExamHeaders, handleSessionTakeover, tokenStorageKey]);
 
   useEffect(() => {
     loadExam();
@@ -62,18 +105,79 @@ export default function CatExamPage() {
   const handleSubmitExam = useCallback(async (auto = false) => {
     if (submitting) return;
     setSubmitting(true);
+    setConfirmModalOpen(false);
     try {
-      await api.post(`/exams/${attemptId}/submit`, { auto });
+      const mergedSyncMap = new Map();
+      for (const item of offlineQueueRef.current) {
+        if (item?.question_id) {
+          mergedSyncMap.set(item.question_id, {
+            ...item,
+            time_spent_seconds: questionTimeRef.current[item.question_id] ?? item.time_spent_seconds ?? 0,
+          });
+        }
+      }
+      for (const qid of dirtyTimeIdsRef.current) {
+        if (!mergedSyncMap.has(qid)) {
+          const qObj = questions.find((x) => x.question_id === qid);
+          if (qObj) {
+            mergedSyncMap.set(qid, {
+              question_id: qid,
+              selected_option: qObj.selected_option,
+              is_doubtful: qObj.is_doubtful,
+              time_spent_seconds: questionTimeRef.current[qid] || 0,
+            });
+          }
+        }
+      }
+
+      const pendingSync = Array.from(mergedSyncMap.values());
+      if (pendingSync.length > 0) {
+        try {
+          await api.post(
+            `/exams/${attemptId}/answers/sync`,
+            { answers: pendingSync },
+            { headers: getExamHeaders() }
+          );
+          offlineQueueRef.current = [];
+          dirtyTimeIdsRef.current.clear();
+          localStorage.removeItem(offlineStorageKey);
+        } catch (syncErr) {
+          if (handleSessionTakeover(syncErr)) return;
+          if (!auto) {
+            alert('Sebagian jawaban offline belum tersinkronisasi karena gangguan koneksi. Silakan periksa koneksi Anda dan coba lagi.');
+            setSubmitting(false);
+            return;
+          }
+        }
+      }
+
+      await api.post(`/exams/${attemptId}/submit`, { auto }, { headers: getExamHeaders() });
       localStorage.removeItem(offlineStorageKey);
+      sessionStorage.removeItem(tokenStorageKey);
       if (document.fullscreenElement) {
         document.exitFullscreen().catch(() => {});
       }
       navigate(`/exam/result/${attemptId}`);
     } catch (err) {
-      alert(err.response?.data?.message || 'Gagal mensubmit ujian.');
-      setSubmitting(false);
+      if (!handleSessionTakeover(err)) {
+        alert(err.response?.data?.message || 'Gagal mensubmit ujian.');
+        setSubmitting(false);
+      }
     }
-  }, [attemptId, navigate, submitting, offlineStorageKey]);
+  }, [attemptId, navigate, submitting, offlineStorageKey, tokenStorageKey, getExamHeaders, handleSessionTakeover, questions]);
+
+  // Track time spent on active question (seconds)
+  useEffect(() => {
+    if (!policyAccepted || submitting || questions.length === 0) return;
+    const activeQ = questions[currentIdx];
+    if (!activeQ) return;
+    const t = setInterval(() => {
+      const qid = activeQ.question_id;
+      questionTimeRef.current[qid] = (questionTimeRef.current[qid] || 0) + 1;
+      dirtyTimeIdsRef.current.add(qid);
+    }, 1000);
+    return () => clearInterval(t);
+  }, [policyAccepted, submitting, currentIdx, questions]);
 
   // Server-synced countdown timer
   useEffect(() => {
@@ -91,52 +195,97 @@ export default function CatExamPage() {
     return () => clearInterval(timer);
   }, [attemptInfo, handleSubmitExam]);
 
-  // Socket heartbeat & online/offline sync
+  // Socket heartbeat, time_sync, auto_submitted & online/offline sync
   useEffect(() => {
     const socket = getSocket();
     const hb = setInterval(() => {
       if (navigator.onLine) socket.emit('exam:heartbeat', { attemptId });
     }, 15000);
 
+    const onTimeSync = ({ serverNow }) => {
+      if (serverNow) {
+        serverOffsetMsRef.current = new Date(serverNow).getTime() - Date.now();
+      }
+    };
+
+    const onAutoSubmitted = (payload) => {
+      if (!payload?.attemptId || payload.attemptId === attemptId) {
+        localStorage.removeItem(offlineStorageKey);
+        sessionStorage.removeItem(tokenStorageKey);
+        if (document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        }
+        navigate(`/exam/result/${attemptId}`);
+      }
+    };
+
+    const onTimeExtended = (payload) => {
+      if (!payload?.attemptId || payload.attemptId === attemptId) {
+        if (payload?.serverEndAt) {
+          setAttemptInfo((prev) => (prev ? { ...prev, server_end_at: payload.serverEndAt } : prev));
+        }
+        setInfoNotice(`Pengawas menambahkan waktu ujian +${payload?.extraMinutes || 10} menit.`);
+      }
+    };
+
     const onOnline = async () => {
       setOnline(true);
       if (offlineQueueRef.current.length > 0) {
         try {
-          await api.post(`/exams/${attemptId}/answers/sync`, { answers: offlineQueueRef.current });
+          await api.post(
+            `/exams/${attemptId}/answers/sync`,
+            { answers: offlineQueueRef.current },
+            { headers: getExamHeaders() }
+          );
           offlineQueueRef.current = [];
           localStorage.removeItem(offlineStorageKey);
           setSavingStatus('Tersinkronisasi');
-        } catch {
-          // retry next cycle
+        } catch (syncErr) {
+          handleSessionTakeover(syncErr);
         }
       }
     };
     const onOffline = () => setOnline(false);
 
+    socket.on('exam:time_sync', onTimeSync);
+    socket.on('exam:auto_submitted', onAutoSubmitted);
+    socket.on('exam:time_extended', onTimeExtended);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     return () => {
       clearInterval(hb);
+      socket.off('exam:time_sync', onTimeSync);
+      socket.off('exam:auto_submitted', onAutoSubmitted);
+      socket.off('exam:time_extended', onTimeExtended);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
     };
-  }, [attemptId, offlineStorageKey]);
+  }, [attemptId, offlineStorageKey, tokenStorageKey, getExamHeaders, handleSessionTakeover, navigate]);
 
-  // Anti-cheating layered monitoring
+  // Anti-cheating layered monitoring with 4s debounce
   useEffect(() => {
     if (!policyAccepted) return;
 
     const reportViolation = async (type, details) => {
+      const now = Date.now();
+      if (now - lastViolationAtRef.current < 4000) return;
+      lastViolationAtRef.current = now;
       try {
-        const res = await api.post(`/exams/${attemptId}/violation`, { violation_type: type, details });
+        const res = await api.post(
+          `/exams/${attemptId}/violation`,
+          { violation_type: type, details },
+          { headers: getExamHeaders() }
+        );
         const { violation_count, warning_limit, auto_submitted } = res.data.data;
         setWarningMsg(`Peringatan Pelanggaran (${violation_count}/${warning_limit}): ${details}`);
         if (auto_submitted) {
+          localStorage.removeItem(offlineStorageKey);
+          sessionStorage.removeItem(tokenStorageKey);
           alert('Batas pelanggaran terlampaui. Ujian Anda otomatis disubmit untuk review admin.');
           navigate(`/exam/result/${attemptId}`);
         }
-      } catch {
-        // ignore
+      } catch (err) {
+        handleSessionTakeover(err);
       }
     };
 
@@ -170,7 +319,7 @@ export default function CatExamPage() {
       document.removeEventListener('copy', onCopy);
       document.removeEventListener('contextmenu', onContext);
     };
-  }, [policyAccepted, attemptId, navigate]);
+  }, [policyAccepted, attemptId, navigate, getExamHeaders, handleSessionTakeover, offlineStorageKey, tokenStorageKey]);
 
   const selectOption = useCallback(async (optionLabel) => {
     const q = questions[currentIdx];
@@ -180,7 +329,12 @@ export default function CatExamPage() {
     setQuestions(updated);
     setSavingStatus('Menyimpan...');
 
-    const payload = { question_id: q.question_id, selected_option: optionLabel, is_doubtful: q.is_doubtful };
+    const payload = {
+      question_id: q.question_id,
+      selected_option: optionLabel,
+      is_doubtful: q.is_doubtful,
+      time_spent_seconds: questionTimeRef.current[q.question_id] || 0,
+    };
     if (!navigator.onLine) {
       offlineQueueRef.current.push(payload);
       localStorage.setItem(offlineStorageKey, JSON.stringify(offlineQueueRef.current));
@@ -189,14 +343,16 @@ export default function CatExamPage() {
     }
 
     try {
-      await api.post(`/exams/${attemptId}/answer`, payload);
+      await api.post(`/exams/${attemptId}/answer`, payload, { headers: getExamHeaders() });
+      dirtyTimeIdsRef.current.delete(q.question_id);
       setSavingStatus('Tersimpan');
-    } catch {
+    } catch (err) {
+      if (handleSessionTakeover(err)) return;
       offlineQueueRef.current.push(payload);
       localStorage.setItem(offlineStorageKey, JSON.stringify(offlineQueueRef.current));
       setSavingStatus('Menunggu Koneksi');
     }
-  }, [questions, currentIdx, attemptId, offlineStorageKey]);
+  }, [questions, currentIdx, attemptId, offlineStorageKey, getExamHeaders, handleSessionTakeover]);
 
   const toggleDoubtful = useCallback(async () => {
     const q = questions[currentIdx];
@@ -206,15 +362,21 @@ export default function CatExamPage() {
     updated[currentIdx] = { ...q, is_doubtful: nextDoubtful };
     setQuestions(updated);
     try {
-      await api.post(`/exams/${attemptId}/answer`, {
-        question_id: q.question_id,
-        selected_option: q.selected_option,
-        is_doubtful: nextDoubtful,
-      });
-    } catch {
-      // ignore
+      await api.post(
+        `/exams/${attemptId}/answer`,
+        {
+          question_id: q.question_id,
+          selected_option: q.selected_option,
+          is_doubtful: nextDoubtful,
+          time_spent_seconds: questionTimeRef.current[q.question_id] || 0,
+        },
+        { headers: getExamHeaders() }
+      );
+      dirtyTimeIdsRef.current.delete(q.question_id);
+    } catch (err) {
+      handleSessionTakeover(err);
     }
-  }, [questions, currentIdx, attemptId]);
+  }, [questions, currentIdx, attemptId, getExamHeaders, handleSessionTakeover]);
 
   // Keyboard shortcuts (ArrowLeft/Right, A-E, R)
   useEffect(() => {
@@ -331,11 +493,7 @@ export default function CatExamPage() {
             <Grid className="w-4 h-4" /> {answeredCount}/{questions.length}
           </button>
           <button
-            onClick={() => {
-              if (window.confirm(`Yakin ingin mengakhiri ujian? (${answeredCount}/${questions.length} soal terjawab)`)) {
-                handleSubmitExam(false);
-              }
-            }}
+            onClick={() => setConfirmModalOpen(true)}
             disabled={submitting}
             className="px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm flex items-center gap-1.5"
           >
@@ -397,6 +555,13 @@ export default function CatExamPage() {
         </div>
       )}
 
+      {infoNotice && (
+        <div className="bg-blue-600 text-white px-4 py-2 text-xs sm:text-sm font-semibold flex items-center justify-between">
+          <span>{infoNotice}</span>
+          <button onClick={() => setInfoNotice('')} className="underline text-xs">Tutup</button>
+        </div>
+      )}
+
       {/* Main Layout */}
       <div className="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-6 grid lg:grid-cols-4 gap-5">
         {/* Question Area */}
@@ -410,9 +575,29 @@ export default function CatExamPage() {
                 <span className="text-xs text-slate-500">{currentQ.subcategory}</span>
               </div>
 
-              <p className={`text-slate-900 leading-relaxed whitespace-pre-line font-medium ${textClass}`}>
-                {currentQ.question_text}
-              </p>
+              <RichContent
+                text={currentQ.question_text}
+                className={`text-slate-900 leading-relaxed font-medium ${textClass}`}
+              />
+
+              {currentQ.image_url && (
+                <div className="mt-4">
+                  <button
+                    type="button"
+                    onClick={() => setZoomImgUrl(resolveImg(currentQ.image_url))}
+                    className="group relative inline-block rounded-xl border border-slate-200 overflow-hidden bg-slate-50"
+                  >
+                    <img
+                      src={resolveImg(currentQ.image_url)}
+                      alt={`Gambar Soal ${currentQ.number}`}
+                      className="max-h-72 object-contain"
+                    />
+                    <span className="absolute bottom-2 right-2 px-2 py-1 rounded-md bg-slate-900/75 text-white text-[11px] font-semibold flex items-center gap-1 opacity-90 group-hover:opacity-100">
+                      <ZoomIn className="w-3 h-3" /> Perbesar
+                    </span>
+                  </button>
+                </div>
+              )}
 
               <div className="mt-6 space-y-3">
                 {currentQ.options.map((opt) => {
@@ -432,7 +617,24 @@ export default function CatExamPage() {
                       }`}>
                         {opt.display_label}
                       </span>
-                      <span className={`text-slate-800 pt-0.5 ${fontSize === 'lg' ? 'text-base sm:text-lg' : 'text-sm sm:text-base'}`}>{opt.option_text}</span>
+                      <div className="flex-1 space-y-2">
+                        {opt.option_text && (
+                          <div className={`text-slate-800 pt-0.5 ${fontSize === 'lg' ? 'text-base sm:text-lg' : 'text-sm sm:text-base'}`}>
+                            <RichContent text={opt.option_text} inline />
+                          </div>
+                        )}
+                        {opt.image_url && (
+                          <img
+                            src={resolveImg(opt.image_url)}
+                            alt={`Opsi ${opt.display_label}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setZoomImgUrl(resolveImg(opt.image_url));
+                            }}
+                            className="max-h-36 object-contain rounded-lg border border-slate-200 bg-white p-1"
+                          />
+                        )}
+                      </div>
                     </button>
                   );
                 })}
@@ -505,6 +707,69 @@ export default function CatExamPage() {
               <button onClick={() => setMobileGridOpen(false)} className="p-1.5 rounded-lg bg-slate-100"><X className="w-4 h-4" /></button>
             </div>
             {renderGrid(() => setMobileGridOpen(false))}
+          </div>
+        </div>
+      )}
+
+      {/* Custom Submit Confirmation Modal (prevents WINDOW_BLUR violation) */}
+      {confirmModalOpen && (
+        <div className="fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+            <h3 className="text-lg font-extrabold text-slate-900">Akhiri Sesi Ujian?</h3>
+            <p className="text-sm text-slate-600">
+              Setelah disubmit, seluruh jawaban Anda akan langsung dikunci dan dinilai sesuai standar SKD CPNS.
+            </p>
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                <p className="text-xs text-emerald-700 font-semibold">Terjawab</p>
+                <p className="text-xl font-extrabold text-emerald-800">{answeredCount}</p>
+              </div>
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
+                <p className="text-xs text-amber-700 font-semibold">Ragu-Ragu</p>
+                <p className="text-xl font-extrabold text-amber-800">{doubtfulCount}</p>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-100 border border-slate-200">
+                <p className="text-xs text-slate-600 font-semibold">Kosong</p>
+                <p className="text-xl font-extrabold text-slate-800">{questions.length - answeredCount}</p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setConfirmModalOpen(false)}
+                className="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Kembali Mengerjakan
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => handleSubmitExam(false)}
+                className="px-5 py-2 rounded-xl bg-emerald-600 text-white text-sm font-bold hover:bg-emerald-700 disabled:opacity-60"
+              >
+                {submitting ? 'Memproses...' : 'Ya, Akhiri & Nilai'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Image Zoom Modal */}
+      {zoomImgUrl && (
+        <div
+          className="fixed inset-0 bg-slate-900/80 z-50 flex items-center justify-center p-4"
+          onClick={() => setZoomImgUrl(null)}
+        >
+          <div className="bg-white p-3 rounded-2xl max-w-3xl w-full" onClick={(e) => e.stopPropagation()}>
+            <img src={zoomImgUrl} alt="Perbesar Gambar Soal" className="w-full max-h-[80vh] object-contain rounded-xl" />
+            <button
+              type="button"
+              onClick={() => setZoomImgUrl(null)}
+              className="mt-3 w-full py-2 rounded-xl bg-slate-900 text-white text-sm font-semibold"
+            >
+              Tutup Gambar
+            </button>
           </div>
         </div>
       )}

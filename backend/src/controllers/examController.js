@@ -11,19 +11,94 @@ const {
   QuestionCategory,
   QuestionSubcategory,
   QuestionOption,
+  QuestionReport,
   ExamResult,
+  ExamResultCategory,
   ExamViolation,
   ExamActivityLog,
   SystemSetting,
+  User,
 } = require('../models');
-const { generateOrGetPackageForBatch } = require('../services/questionPackageService');
+const env = require('../config/env');
+const { generateOrGetPackageForBatch, shuffleArray } = require('../services/questionPackageService');
 const { finalizeAndScoreAttempt } = require('../services/scoringService');
+const { generateCertificateBuffer } = require('../services/certificateService');
+const { getFormationTrackConfigs } = require('../utils/formationTracks');
 const { logAudit } = require('../utils/auditLogger');
 
 function computeBatchWindow(batch) {
   const startDt = new Date(`${batch.exam_date}T${batch.start_time}+07:00`);
   const endDt = new Date(startDt.getTime() + batch.duration_minutes * 60 * 1000);
   return { startDt, endDt };
+}
+
+function verifyExamToken(attempt, req) {
+  const headerToken = req.headers['x-exam-token'];
+  if (headerToken && attempt.exam_token && headerToken !== attempt.exam_token) {
+    return false;
+  }
+  return true;
+}
+
+async function buildAttemptSnapshot(packageId, tx) {
+  const pkgQuestions = await ExamPackageQuestion.findAll({
+    where: { package_id: packageId },
+    include: [
+      {
+        model: Question,
+        as: 'question',
+        attributes: ['id'],
+        include: [{ model: QuestionCategory, as: 'category', attributes: ['code'] }],
+      },
+    ],
+    order: [['question_order', 'ASC']],
+    transaction: tx,
+  });
+
+  const catBuckets = new Map();
+  for (const pq of pkgQuestions) {
+    const code = pq.question?.category?.code || 'OTHER';
+    if (!catBuckets.has(code)) catBuckets.set(code, []);
+    catBuckets.get(code).push(pq);
+  }
+
+  // Standard CAT BKN keeps TWK -> TIU -> TKP sequence; dynamic CASN (PPPK/SKB) preserves configured category groups
+  const ordered = [];
+  for (const code of ['TWK', 'TIU', 'TKP']) {
+    if (catBuckets.has(code)) {
+      ordered.push(...shuffleArray(catBuckets.get(code)));
+      catBuckets.delete(code);
+    }
+  }
+  for (const [, list] of catBuckets.entries()) {
+    ordered.push(...shuffleArray(list));
+  }
+
+  return ordered.map((pq) => ({
+    question_id: pq.question_id,
+    option_order: shuffleArray(['A', 'B', 'C', 'D', 'E']),
+  }));
+}
+
+function normalizeSnapshot(snapshot, pkgQuestions) {
+  if (!Array.isArray(snapshot) || snapshot.length === 0) {
+    return pkgQuestions.map((pq) => ({
+      question_id: pq.question_id,
+      option_order: Array.isArray(pq.option_order_json) ? pq.option_order_json : ['A', 'B', 'C', 'D', 'E'],
+    }));
+  }
+  if (typeof snapshot[0] === 'string') {
+    const byQid = Object.fromEntries(pkgQuestions.map((pq) => [pq.question_id, pq]));
+    return snapshot
+      .filter((qid) => byQid[qid])
+      .map((qid) => ({
+        question_id: qid,
+        option_order: Array.isArray(byQid[qid].option_order_json)
+          ? byQid[qid].option_order_json
+          : ['A', 'B', 'C', 'D', 'E'],
+      }));
+  }
+  return snapshot;
 }
 
 async function startOrResumeExam(req, res) {
@@ -89,7 +164,12 @@ async function startOrResumeExam(req, res) {
           data: { attempt, result, alreadyFinished: true },
         });
       }
-      await attempt.update({ last_heartbeat_at: now, connection_status: 'ONLINE' }, { transaction: tx });
+      // Rotate exam_token on resume so older tabs/devices are invalidated
+      const rotatedToken = crypto.randomBytes(32).toString('hex');
+      await attempt.update(
+        { exam_token: rotatedToken, last_heartbeat_at: now, connection_status: 'ONLINE' },
+        { transaction: tx }
+      );
       await tx.commit();
       return res.json({
         success: true,
@@ -104,7 +184,7 @@ async function startOrResumeExam(req, res) {
       return res.status(403).json({ success: false, message: 'Ujian untuk batch ini sudah ditutup.' });
     }
 
-    if (batch.exam_status !== 'ONGOING') {
+    if (batch.exam_status !== 'ONGOING' && batch.schedule_mode !== 'FLEXIBLE') {
       if (now < startDt) {
         await tx.rollback();
         return res.status(403).json({
@@ -125,8 +205,11 @@ async function startOrResumeExam(req, res) {
     }
 
     const pkg = await generateOrGetPackageForBatch(batch.id, batch.period, tx);
-    const isAdminOngoingOverride = batch.exam_status === 'ONGOING' && (now < startDt || now > endDt);
-    const serverEndAt = isAdminOngoingOverride
+    const snapshot = await buildAttemptSnapshot(pkg.id, tx);
+    const isFlexibleOrOverride =
+      batch.schedule_mode === 'FLEXIBLE' ||
+      (batch.exam_status === 'ONGOING' && (now < startDt || now > endDt));
+    const serverEndAt = isFlexibleOrOverride
       ? new Date(now.getTime() + batch.duration_minutes * 60 * 1000)
       : endDt;
 
@@ -139,10 +222,11 @@ async function startOrResumeExam(req, res) {
         package_id: pkg.id,
         exam_token: examToken,
         status: 'IN_PROGRESS',
-        started_at: isAdminOngoingOverride ? now : startDt,
+        started_at: isFlexibleOrOverride ? now : startDt,
         server_end_at: serverEndAt,
         last_heartbeat_at: now,
         connection_status: 'ONLINE',
+        question_order_snapshot: snapshot,
       },
       { transaction: tx }
     );
@@ -201,6 +285,13 @@ async function getExamQuestions(req, res) {
     if (attempt.status !== 'IN_PROGRESS') {
       return res.status(403).json({ success: false, message: 'Ujian telah selesai.' });
     }
+    if (!verifyExamToken(attempt, req)) {
+      return res.status(409).json({
+        success: false,
+        code: 'SESSION_TAKEN_OVER',
+        message: 'Sesi ujian dibuka di tab atau perangkat lain.',
+      });
+    }
 
     const pkgQuestions = await ExamPackageQuestion.findAll({
       where: { package_id: attempt.package_id },
@@ -208,7 +299,7 @@ async function getExamQuestions(req, res) {
         {
           model: Question,
           as: 'question',
-          attributes: ['id', 'question_text', 'difficulty'],
+          attributes: ['id', 'question_text', 'image_url', 'difficulty'],
           include: [
             { model: QuestionCategory, as: 'category', attributes: ['code', 'name'] },
             { model: QuestionSubcategory, as: 'subcategory', attributes: ['name'] },
@@ -216,7 +307,7 @@ async function getExamQuestions(req, res) {
               model: QuestionOption,
               as: 'options',
               // CRITICAL SECURITY: NEVER send is_correct or weight during an active exam!
-              attributes: ['id', 'option_label', 'option_text'],
+              attributes: ['id', 'option_label', 'option_text', 'image_url'],
             },
           ],
         },
@@ -226,39 +317,50 @@ async function getExamQuestions(req, res) {
 
     const savedAnswers = await ExamAnswer.findAll({
       where: { attempt_id: attempt.id },
-      attributes: ['question_id', 'selected_option', 'is_doubtful'],
+      attributes: ['question_id', 'selected_option', 'is_doubtful', 'time_spent_seconds'],
     });
     const answerMap = Object.fromEntries(savedAnswers.map((a) => [a.question_id, a]));
 
-    const formattedQuestions = pkgQuestions.map((pq) => {
-      const q = pq.question;
-      const optionOrder = Array.isArray(pq.option_order_json) ? pq.option_order_json : ['A', 'B', 'C', 'D', 'E'];
-      const sortedOptions = [...q.options].sort(
-        (a, b) => optionOrder.indexOf(a.option_label) - optionOrder.indexOf(b.option_label)
-      );
+    const pkgByQid = Object.fromEntries(pkgQuestions.map((pq) => [pq.question_id, pq]));
+    const orderedEntries = normalizeSnapshot(attempt.question_order_snapshot, pkgQuestions);
 
-      return {
-        number: pq.question_order,
-        question_id: q.id,
-        category: q.category?.code,
-        category_name: q.category?.name,
-        subcategory: q.subcategory?.name,
-        question_text: q.question_text,
-        options: sortedOptions.map((o, idx) => ({
-          display_label: ['A', 'B', 'C', 'D', 'E'][idx],
-          option_label: o.option_label, // Original label sent back when saving answer
-          option_text: o.option_text,
-        })),
-        selected_option: answerMap[q.id]?.selected_option || null,
-        is_doubtful: answerMap[q.id]?.is_doubtful || false,
-      };
-    });
+    const formattedQuestions = orderedEntries
+      .map((entry, idx) => {
+        const pq = pkgByQid[entry.question_id];
+        if (!pq || !pq.question) return null;
+        const q = pq.question;
+        const optionOrder = Array.isArray(entry.option_order) ? entry.option_order : ['A', 'B', 'C', 'D', 'E'];
+        const sortedOptions = [...q.options].sort(
+          (a, b) => optionOrder.indexOf(a.option_label) - optionOrder.indexOf(b.option_label)
+        );
+
+        return {
+          number: idx + 1,
+          question_id: q.id,
+          category: q.category?.code,
+          category_name: q.category?.name,
+          subcategory: q.subcategory?.name,
+          question_text: q.question_text,
+          image_url: q.image_url || null,
+          options: sortedOptions.map((o, optIdx) => ({
+            display_label: ['A', 'B', 'C', 'D', 'E'][optIdx],
+            option_label: o.option_label, // Original label sent back when saving answer
+            option_text: o.option_text,
+            image_url: o.image_url || null,
+          })),
+          selected_option: answerMap[q.id]?.selected_option || null,
+          is_doubtful: answerMap[q.id]?.is_doubtful || false,
+          time_spent_seconds: answerMap[q.id]?.time_spent_seconds || 0,
+        };
+      })
+      .filter(Boolean);
 
     return res.json({
       success: true,
       data: {
         attempt: {
           id: attempt.id,
+          exam_token: attempt.exam_token,
           status: attempt.status,
           started_at: attempt.started_at,
           server_end_at: attempt.server_end_at,
@@ -277,7 +379,8 @@ async function getExamQuestions(req, res) {
 
 async function saveAnswer(req, res) {
   try {
-    const { question_id, selected_option, is_doubtful = false } = req.body;
+    const { question_id, selected_option, is_doubtful = false, time_spent_seconds } = req.body;
+    const spentSec = Math.max(0, parseInt(time_spent_seconds, 10) || 0);
     const attempt = await ExamAttempt.findOne({
       where: { id: req.params.attemptId, user_id: req.user.id },
     });
@@ -285,6 +388,13 @@ async function saveAnswer(req, res) {
     if (!attempt) return res.status(404).json({ success: false, message: 'Sesi ujian tidak ditemukan.' });
     if (attempt.status !== 'IN_PROGRESS') {
       return res.status(403).json({ success: false, message: 'Ujian sudah ditutup, jawaban tidak dapat diubah.' });
+    }
+    if (!verifyExamToken(attempt, req)) {
+      return res.status(409).json({
+        success: false,
+        code: 'SESSION_TAKEN_OVER',
+        message: 'Sesi ujian dibuka di tab atau perangkat lain.',
+      });
     }
 
     const now = new Date();
@@ -300,6 +410,7 @@ async function saveAnswer(req, res) {
         question_id,
         selected_option: selected_option || null,
         is_doubtful: Boolean(is_doubtful),
+        time_spent_seconds: spentSec,
         answered_at: now,
       },
     });
@@ -308,13 +419,22 @@ async function saveAnswer(req, res) {
       await answer.update({
         selected_option: selected_option !== undefined ? selected_option : answer.selected_option,
         is_doubtful: Boolean(is_doubtful),
+        time_spent_seconds: Math.max(answer.time_spent_seconds || 0, spentSec),
         answered_at: now,
       });
     }
 
     await attempt.update({ last_heartbeat_at: now, connection_status: 'ONLINE' });
 
-    return res.json({ success: true, data: { question_id, selected_option: answer.selected_option, is_doubtful: answer.is_doubtful } });
+    return res.json({
+      success: true,
+      data: {
+        question_id,
+        selected_option: answer.selected_option,
+        is_doubtful: answer.is_doubtful,
+        time_spent_seconds: answer.time_spent_seconds,
+      },
+    });
   } catch (err) {
     console.error('saveAnswer error:', err);
     return res.status(500).json({ success: false, message: 'Gagal menyimpan jawaban.' });
@@ -330,6 +450,13 @@ async function syncAnswers(req, res) {
     if (!attempt || attempt.status !== 'IN_PROGRESS') {
       return res.status(403).json({ success: false, message: 'Sesi ujian tidak aktif.' });
     }
+    if (!verifyExamToken(attempt, req)) {
+      return res.status(409).json({
+        success: false,
+        code: 'SESSION_TAKEN_OVER',
+        message: 'Sesi ujian dibuka di tab atau perangkat lain.',
+      });
+    }
 
     const now = new Date();
     if (now > new Date(attempt.server_end_at)) {
@@ -337,44 +464,58 @@ async function syncAnswers(req, res) {
       return res.status(403).json({ success: false, code: 'TIME_EXPIRED', message: 'Waktu ujian telah habis.' });
     }
 
+    const dedupMap = new Map();
     for (const item of answers) {
-      const [ans, created] = await ExamAnswer.findOrCreate({
-        where: { attempt_id: attempt.id, question_id: item.question_id },
-        defaults: {
-          attempt_id: attempt.id,
-          question_id: item.question_id,
-          selected_option: item.selected_option || null,
-          is_doubtful: Boolean(item.is_doubtful),
-          answered_at: now,
-        },
+      if (!item?.question_id) continue;
+      dedupMap.set(item.question_id, {
+        attempt_id: attempt.id,
+        question_id: item.question_id,
+        selected_option: item.selected_option !== undefined ? item.selected_option : null,
+        is_doubtful: Boolean(item.is_doubtful),
+        time_spent_seconds: Math.max(0, parseInt(item.time_spent_seconds, 10) || 0),
+        answered_at: now,
       });
-      if (!created) {
-        await ans.update({
-          selected_option: item.selected_option || null,
-          is_doubtful: Boolean(item.is_doubtful),
-          answered_at: now,
-        });
-      }
     }
 
-    return res.json({ success: true, message: `${answers.length} jawaban disinkronkan.` });
+    const rows = Array.from(dedupMap.values());
+    if (rows.length > 0) {
+      await ExamAnswer.bulkCreate(rows, {
+        updateOnDuplicate: ['selected_option', 'is_doubtful', 'time_spent_seconds', 'answered_at'],
+      });
+    }
+
+    await attempt.update({ last_heartbeat_at: now, connection_status: 'ONLINE' });
+
+    return res.json({ success: true, message: `${rows.length} jawaban disinkronkan.` });
   } catch (err) {
     return res.status(500).json({ success: false, message: 'Gagal sinkronisasi jawaban.' });
   }
 }
 
 async function logViolation(req, res) {
+  const tx = await sequelize.transaction();
   try {
     const { violation_type, details } = req.body;
     const attempt = await ExamAttempt.findOne({
       where: { id: req.params.attemptId, user_id: req.user.id },
+      transaction: tx,
+      lock: tx.LOCK.UPDATE,
     });
     if (!attempt || attempt.status !== 'IN_PROGRESS') {
+      await tx.rollback();
       return res.status(400).json({ success: false, message: 'Sesi ujian tidak aktif.' });
     }
+    if (!verifyExamToken(attempt, req)) {
+      await tx.rollback();
+      return res.status(409).json({
+        success: false,
+        code: 'SESSION_TAKEN_OVER',
+        message: 'Sesi ujian dibuka di tab atau perangkat lain.',
+      });
+    }
 
-    const limitRow = await SystemSetting.findOne({ where: { setting_key: 'anti_cheat_warning_limit' } });
-    const autoSubmitRow = await SystemSetting.findOne({ where: { setting_key: 'anti_cheat_auto_submit' } });
+    const limitRow = await SystemSetting.findOne({ where: { setting_key: 'anti_cheat_warning_limit' }, transaction: tx });
+    const autoSubmitRow = await SystemSetting.findOne({ where: { setting_key: 'anti_cheat_auto_submit' }, transaction: tx });
     const warningLimit = parseInt(limitRow?.setting_value || '3', 10);
     const autoSubmitEnabled = (autoSubmitRow?.setting_value || 'true') === 'true';
 
@@ -382,23 +523,36 @@ async function logViolation(req, res) {
     const shouldAutoSubmit = autoSubmitEnabled && newCount >= warningLimit;
     const systemAction = shouldAutoSubmit ? 'AUTO_SUBMIT_AND_FLAG' : `WARNING_${newCount}`;
 
-    await ExamViolation.create({
-      attempt_id: attempt.id,
-      user_id: req.user.id,
-      batch_id: attempt.batch_id,
-      violation_type,
-      details: details || null,
-      violation_number: newCount,
-      severity: shouldAutoSubmit ? 'CRITICAL' : newCount >= 2 ? 'HIGH' : 'MEDIUM',
-      system_action: systemAction,
-    });
+    await ExamViolation.create(
+      {
+        attempt_id: attempt.id,
+        user_id: req.user.id,
+        batch_id: attempt.batch_id,
+        violation_type,
+        details: details || null,
+        violation_number: newCount,
+        severity: shouldAutoSubmit ? 'CRITICAL' : newCount >= 2 ? 'HIGH' : 'MEDIUM',
+        system_action: systemAction,
+      },
+      { transaction: tx }
+    );
 
-    await attempt.update({
-      violation_count: newCount,
-      is_flagged: newCount >= warningLimit,
-    });
+    await attempt.update(
+      {
+        violation_count: newCount,
+        is_flagged: newCount >= warningLimit,
+      },
+      { transaction: tx }
+    );
 
     const io = req.app.get('io');
+    let result = null;
+    if (shouldAutoSubmit) {
+      result = await finalizeAndScoreAttempt({ attemptId: attempt.id, autoSubmitted: true, io, tx });
+    }
+
+    await tx.commit();
+
     if (io) {
       io.to('admin').emit('exam:violation', {
         attemptId: attempt.id,
@@ -411,11 +565,6 @@ async function logViolation(req, res) {
       });
     }
 
-    let result = null;
-    if (shouldAutoSubmit) {
-      result = await finalizeAndScoreAttempt({ attemptId: attempt.id, autoSubmitted: true, io });
-    }
-
     return res.json({
       success: true,
       data: {
@@ -426,6 +575,7 @@ async function logViolation(req, res) {
       },
     });
   } catch (err) {
+    if (!tx.finished) await tx.rollback();
     console.error('logViolation error:', err);
     return res.status(500).json({ success: false, message: 'Gagal mencatat pelanggaran.' });
   }
@@ -437,6 +587,13 @@ async function submitExam(req, res) {
       where: { id: req.params.attemptId, user_id: req.user.id },
     });
     if (!attempt) return res.status(404).json({ success: false, message: 'Sesi ujian tidak ditemukan.' });
+    if (!verifyExamToken(attempt, req)) {
+      return res.status(409).json({
+        success: false,
+        code: 'SESSION_TAKEN_OVER',
+        message: 'Sesi ujian dibuka di tab atau perangkat lain.',
+      });
+    }
 
     const result = await finalizeAndScoreAttempt({
       attemptId: attempt.id,
@@ -465,7 +622,12 @@ async function getExamResult(req, res) {
     const attempt = await ExamAttempt.findOne({
       where: { id: req.params.attemptId, user_id: req.user.id },
       include: [
-        { model: ExamResult, as: 'result' },
+        {
+          model: ExamResult,
+          as: 'result',
+          include: [{ model: ExamResultCategory, as: 'categoryScores' }],
+        },
+        { model: BatchRegistration, as: 'registration', attributes: ['id', 'formation_track'] },
         { model: ExamBatch, as: 'batch', include: [{ model: ExamPeriod, as: 'period' }] },
       ],
     });
@@ -476,52 +638,127 @@ async function getExamResult(req, res) {
     const showExpRow = await SystemSetting.findOne({ where: { setting_key: 'show_explanation_after_exam' } });
     const showExplanation = (showExpRow?.setting_value || 'true') === 'true';
 
+    const pkgQuestions = await ExamPackageQuestion.findAll({
+      where: { package_id: attempt.package_id },
+      include: [
+        {
+          model: Question,
+          as: 'question',
+          include: [
+            { model: QuestionCategory, as: 'category' },
+            { model: QuestionSubcategory, as: 'subcategory' },
+            { model: QuestionOption, as: 'options' },
+          ],
+        },
+      ],
+      order: [['question_order', 'ASC']],
+    });
+    const answers = await ExamAnswer.findAll({ where: { attempt_id: attempt.id } });
+    const ansMap = Object.fromEntries(answers.map((a) => [a.question_id, a]));
+    const pkgByQid = Object.fromEntries(pkgQuestions.map((pq) => [pq.question_id, pq]));
+    const orderedEntries = normalizeSnapshot(attempt.question_order_snapshot, pkgQuestions);
+
+    // Aggregate subcategory mastery & time spent analytics per category
+    const subMap = new Map();
+    const catTimeMap = {};
+
+    for (const entry of orderedEntries) {
+      const pq = pkgByQid[entry.question_id];
+      if (!pq || !pq.question) continue;
+      const q = pq.question;
+      const catCode = q.category?.code || 'LAIN';
+      const subName = q.subcategory?.name || `Umum ${catCode}`;
+      const subKey = `${catCode}:${subName}`;
+      const ans = ansMap[q.id];
+      const awarded = ans?.score_awarded ?? 0;
+      const timeSec = ans?.time_spent_seconds ?? 0;
+
+      if (!catTimeMap[catCode]) {
+        catTimeMap[catCode] = { category: catCode, total_questions: 0, total_time_seconds: 0 };
+      }
+      catTimeMap[catCode].total_questions += 1;
+      catTimeMap[catCode].total_time_seconds += timeSec;
+
+      if (!subMap.has(subKey)) {
+        subMap.set(subKey, {
+          category_code: catCode,
+          subcategory_name: subName,
+          total_questions: 0,
+          full_score_count: 0,
+          earned_points: 0,
+          max_points: 0,
+          total_time_seconds: 0,
+        });
+      }
+      const stat = subMap.get(subKey);
+      stat.total_questions += 1;
+      stat.max_points += 5;
+      stat.earned_points += awarded;
+      if (awarded === 5) stat.full_score_count += 1;
+      stat.total_time_seconds += timeSec;
+    }
+
+    const subcategoryAnalytics = Array.from(subMap.values())
+      .map((s) => ({
+        ...s,
+        accuracy_pct: s.max_points > 0 ? Math.round((s.earned_points / s.max_points) * 100) : 0,
+        avg_time_seconds: s.total_questions > 0 ? Math.round(s.total_time_seconds / s.total_questions) : 0,
+      }))
+      .sort((a, b) => a.accuracy_pct - b.accuracy_pct);
+
+    const categoryTimeStats = Object.values(catTimeMap).map((c) => ({
+      ...c,
+      avg_time_seconds: c.total_questions > 0 ? Math.round(c.total_time_seconds / c.total_questions) : 0,
+    }));
+
     let reviewQuestions = [];
     if (showExplanation) {
-      const pkgQuestions = await ExamPackageQuestion.findAll({
-        where: { package_id: attempt.package_id },
-        include: [
-          {
-            model: Question,
-            as: 'question',
-            include: [
-              { model: QuestionCategory, as: 'category' },
-              { model: QuestionOption, as: 'options' },
-            ],
-          },
-        ],
-        order: [['question_order', 'ASC']],
-      });
-      const answers = await ExamAnswer.findAll({ where: { attempt_id: attempt.id } });
-      const ansMap = Object.fromEntries(answers.map((a) => [a.question_id, a]));
-
-      reviewQuestions = pkgQuestions.map((pq) => {
-        const q = pq.question;
-        const ans = ansMap[q.id];
-        return {
-          number: pq.question_order,
-          category: q.category?.code,
-          question_text: q.question_text,
-          explanation: q.explanation,
-          reference_source: q.reference_source,
-          selected_option: ans?.selected_option || null,
-          score_awarded: ans?.score_awarded ?? 0,
-          options: q.options.map((o) => ({
-            option_label: o.option_label,
-            option_text: o.option_text,
-            is_correct: o.is_correct,
-            weight: o.weight,
-          })),
-        };
-      });
+      reviewQuestions = orderedEntries
+        .map((entry, idx) => {
+          const pq = pkgByQid[entry.question_id];
+          if (!pq || !pq.question) return null;
+          const q = pq.question;
+          const ans = ansMap[q.id];
+          return {
+            number: idx + 1,
+            question_id: q.id,
+            category: q.category?.code,
+            subcategory: q.subcategory?.name || null,
+            question_text: q.question_text,
+            image_url: q.image_url || null,
+            video_url: q.video_url || null,
+            explanation: q.explanation,
+            reference_source: q.reference_source,
+            selected_option: ans?.selected_option || null,
+            score_awarded: ans?.score_awarded ?? 0,
+            time_spent_seconds: ans?.time_spent_seconds ?? 0,
+            options: q.options.map((o) => ({
+              option_label: o.option_label,
+              option_text: o.option_text,
+              image_url: o.image_url || null,
+              is_correct: o.is_correct,
+              weight: o.weight,
+            })),
+          };
+        })
+        .filter(Boolean);
     }
+
+    const formationTrack = attempt.registration?.formation_track || 'UMUM';
+    const trackConfigs = getFormationTrackConfigs(attempt.batch?.period);
+    const thresholds = trackConfigs[formationTrack] || trackConfigs.UMUM;
 
     return res.json({
       success: true,
       data: {
         attempt,
         result: attempt.result,
+        categoryBreakdown: attempt.result.categoryScores || [],
         batch: attempt.batch,
+        formationTrack,
+        thresholds,
+        subcategoryAnalytics,
+        categoryTimeStats,
         showExplanation,
         reviewQuestions,
       },
@@ -529,6 +766,40 @@ async function getExamResult(req, res) {
   } catch (err) {
     console.error('getExamResult error:', err);
     return res.status(500).json({ success: false, message: 'Gagal memuat hasil ujian.' });
+  }
+}
+
+async function reportQuestion(req, res) {
+  try {
+    const { questionId } = req.params;
+    const { attempt_id, reason = 'KUNCI_SALAH', description } = req.body;
+    const allowedReasons = ['KUNCI_SALAH', 'TYPO_SOAL', 'GAMBAR_RUSAK', 'PEMBAHASAN_KURANG', 'LAINNYA'];
+    if (!allowedReasons.includes(reason)) {
+      return res.status(400).json({ success: false, message: 'Alasan laporan tidak valid.' });
+    }
+    if (!description || description.trim().length < 5) {
+      return res.status(400).json({ success: false, message: 'Deskripsi laporan minimal 5 karakter.' });
+    }
+
+    const q = await Question.findByPk(questionId);
+    if (!q) return res.status(404).json({ success: false, message: 'Soal tidak ditemukan.' });
+
+    const report = await QuestionReport.create({
+      question_id: q.id,
+      attempt_id: attempt_id || null,
+      user_id: req.user.id,
+      reason,
+      description: description.trim(),
+      status: 'OPEN',
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: 'Laporan soal berhasil dikirim untuk ditinjau tim konten.',
+      data: report,
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Gagal mengirim laporan soal.' });
   }
 }
 
@@ -549,6 +820,96 @@ async function getMyHistory(req, res) {
   }
 }
 
+function buildVerificationCode(attemptId, totalScore) {
+  return `CERT-${attemptId.replace(/-/g, '').slice(0, 8).toUpperCase()}-${totalScore}`;
+}
+
+async function downloadCertificatePdf(req, res) {
+  try {
+    const isAdmin = req.user?.roles?.some((r) => r !== 'PARTICIPANT');
+    const where = isAdmin ? { id: req.params.attemptId } : { id: req.params.attemptId, user_id: req.user.id };
+    const attempt = await ExamAttempt.findOne({
+      where,
+      include: [
+        { model: User, as: 'user', attributes: ['id', 'full_name', 'email'] },
+        {
+          model: ExamResult,
+          as: 'result',
+          include: [{ model: ExamResultCategory, as: 'categoryScores' }],
+        },
+        { model: ExamBatch, as: 'batch', include: [{ model: ExamPeriod, as: 'period' }] },
+      ],
+    });
+    if (!attempt || !attempt.result) {
+      return res.status(404).json({ success: false, message: 'Sertifikat belum tersedia.' });
+    }
+
+    const verificationCode = buildVerificationCode(attempt.id, attempt.result.total_score);
+    const verificationUrl = `${env.appUrl}/verify-certificate/${attempt.id}?code=${verificationCode}`;
+    const pdfBuf = await generateCertificateBuffer({
+      attempt,
+      result: attempt.result,
+      batch: attempt.batch,
+      user: attempt.user,
+      categoryBreakdown: attempt.result.categoryScores || [],
+      verificationCode,
+      verificationUrl,
+    });
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename=sertifikat_cat_${attempt.id.slice(0, 8)}.pdf`);
+    return res.send(pdfBuf);
+  } catch (err) {
+    console.error('downloadCertificatePdf error:', err);
+    return res.status(500).json({ success: false, message: 'Gagal membuat sertifikat PDF.' });
+  }
+}
+
+async function verifyCertificatePublic(req, res) {
+  try {
+    const attempt = await ExamAttempt.findByPk(req.params.attemptId, {
+      include: [
+        { model: User, as: 'user', attributes: ['full_name'] },
+        {
+          model: ExamResult,
+          as: 'result',
+          include: [{ model: ExamResultCategory, as: 'categoryScores' }],
+        },
+        { model: ExamBatch, as: 'batch', include: [{ model: ExamPeriod, as: 'period' }] },
+      ],
+    });
+    if (!attempt || !attempt.result) {
+      return res.status(404).json({ success: false, message: 'Sertifikat tidak ditemukan.' });
+    }
+    const expectedCode = buildVerificationCode(attempt.id, attempt.result.total_score);
+    if (req.query.code && req.query.code !== expectedCode) {
+      return res.status(400).json({ success: false, message: 'Kode verifikasi sertifikat tidak cocok.' });
+    }
+
+    return res.json({
+      success: true,
+      data: {
+        verified: true,
+        verification_code: expectedCode,
+        participant_name: attempt.user?.full_name,
+        batch_name: attempt.batch?.name,
+        exam_date: attempt.batch?.exam_date,
+        period_name: attempt.batch?.period?.name,
+        exam_type: attempt.batch?.period?.exam_type || 'CPNS_SKD',
+        total_score: attempt.result.total_score,
+        twk_score: attempt.result.twk_score,
+        tiu_score: attempt.result.tiu_score,
+        tkp_score: attempt.result.tkp_score,
+        passed_all: attempt.result.passed_all,
+        category_breakdown: attempt.result.categoryScores || [],
+        issued_at: attempt.result.created_at,
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Gagal memverifikasi sertifikat.' });
+  }
+}
+
 module.exports = {
   startOrResumeExam,
   getExamQuestions,
@@ -558,4 +919,7 @@ module.exports = {
   submitExam,
   getExamResult,
   getMyHistory,
+  reportQuestion,
+  downloadCertificatePdf,
+  verifyCertificatePublic,
 };
