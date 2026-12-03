@@ -288,17 +288,24 @@ export function AdminBatchesPage() {
               + Generate 7 Batch Harian
             </button>
             <button
-              onClick={() => setBatchModal({
-                mode: 'create',
-                name: 'Batch Custom',
-                batch_number: 1,
-                exam_date: examDate,
-                start_time: '07:00',
-                end_time: '08:40',
-                duration_minutes: 100,
-                max_participants: 100,
-                is_free: false,
-              })}
+              onClick={() => {
+                const usedNums = new Set(
+                  batches.filter((b) => b.exam_date === examDate).map((b) => Number(b.batch_number))
+                );
+                const nextNum = [1, 2, 3, 4, 5, 6, 7].find((n) => !usedNums.has(n)) || 1;
+                setBatchModal({
+                  mode: 'create',
+                  name: `Batch ${nextNum}`,
+                  batch_number: nextNum,
+                  exam_date: examDate,
+                  start_time: '07:00',
+                  end_time: '08:40',
+                  duration_minutes: 100,
+                  max_participants: 100,
+                  is_free: false,
+                  schedule_mode: 'FIXED',
+                });
+              }}
               className="px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-bold hover:bg-slate-800 flex items-center gap-1"
             >
               <Plus className="w-4 h-4" /> Tambah Batch
@@ -906,4 +913,6 @@ export function AdminBatchesPage() {
     </DashboardLayout>
   );
 }
+
+export default AdminBatchesPage;
 

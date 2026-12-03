@@ -5,11 +5,13 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import {
   ShieldCheck, MailCheck, AlertCircle, Loader2, Calendar, Clock,
-  Tag, Copy, Check, MessageCircle, Upload, QrCode, ArrowRight, CheckCircle2
+  Tag, Copy, Check, MessageCircle, Upload, QrCode, ArrowRight, CheckCircle2, RefreshCw
 } from 'lucide-react';
 import api, { BASE_ORIGIN } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import { formatRupiah, formatTimeShort, formatSeconds } from '../utils/formatters';
+import CustomSelect from '../components/CustomSelect';
+import PublicNavbar from '../components/PublicNavbar';
 
 const loginSchema = z.object({
   email: z.string().email('Email tidak valid'),
@@ -42,60 +44,69 @@ export function LoginPage() {
       const isAdmin = user.roles?.some((r) => r !== 'PARTICIPANT');
       navigate(isAdmin ? '/admin' : '/dashboard');
     } catch (err) {
-      setError(err.response?.data?.message || 'Gagal masuk. Periksa email dan password Anda.');
+      if (!err.response) {
+        setError('Server backend tidak merespons. Pastikan server backend (port 5000) aktif.');
+      } else {
+        setError(err.response?.data?.message || 'Gagal masuk. Periksa email dan password Anda.');
+      }
     }
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-sm border border-slate-200 p-7 sm:p-8">
-        <Link to="/" className="flex items-center gap-2 font-bold text-slate-900 mb-6">
-          <ShieldCheck className="w-6 h-6 text-blue-600" />
-          <span>Tryout CPNS 2026–2027</span>
-        </Link>
-        <h1 className="text-2xl font-extrabold text-slate-900">Masuk ke Akun</h1>
-        <p className="text-sm text-slate-500 mt-1">Gunakan email dan password yang telah terdaftar.</p>
+    <div className="min-h-screen bg-[#F4F8FF] flex flex-col text-[#1E2030]">
+      <PublicNavbar />
+      <div className="flex-1 flex items-center justify-center p-4 py-10">
+        <div className="w-full max-w-md bg-white rounded-3xl shadow-[0_24px_60px_-20px_rgba(30,64,175,0.14)] border border-slate-200/80 p-7 sm:p-8">
+          <div className="mb-6">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#2563EB]">
+              <ShieldCheck className="w-4 h-4" aria-hidden="true" /> Tryout CPNS 2026–2027
+            </span>
+            <h1 className="text-2xl font-extrabold text-[#1E2030] mt-1">Masuk ke Akun</h1>
+            <p className="text-sm text-[#525866] mt-1">Gunakan email dan password yang telah terdaftar.</p>
+          </div>
 
-        {error && (
-          <div className="mt-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" /> {error}
-          </div>
-        )}
+          {error && (
+            <div className="mt-4 p-3 rounded-xl bg-[#FEE2E2] border border-[#FECACA] text-[#B91C1C] text-sm flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{error}</span>
+            </div>
+          )}
 
-        <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Email</label>
-            <input {...register('email')} type="email" className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="nama@email.com" />
-            {errors.email && <p className="text-xs text-rose-600 mt-1">{errors.email.message}</p>}
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Password</label>
-            <input {...register('password')} type="password" className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="••••••••" />
-            {errors.password && <p className="text-xs text-rose-600 mt-1">{errors.password.message}</p>}
-          </div>
-          <div className="flex justify-end">
-            <Link to="/forgot-password" className="text-xs font-medium text-blue-600 hover:underline">Lupa password?</Link>
-          </div>
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full py-2.5 rounded-lg bg-blue-600 text-white font-semibold text-sm hover:bg-blue-700 disabled:opacity-60 flex items-center justify-center gap-2"
-          >
-            {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />} Masuk
-          </button>
-        </form>
+          <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-4">
+            <div>
+              <label className="block text-xs font-bold text-[#1E2030] mb-1.5">Email</label>
+              <input {...register('email')} type="email" className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 text-sm focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 outline-none" placeholder="email@domain.com" />
+              {errors.email && <p className="text-xs text-[#B91C1C] mt-1">{errors.email.message}</p>}
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#1E2030] mb-1.5">Password</label>
+              <input {...register('password')} type="password" className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 text-sm focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 outline-none" placeholder="Minimal 8 karakter" />
+              {errors.password && <p className="text-xs text-[#B91C1C] mt-1">{errors.password.message}</p>}
+            </div>
+            <div className="flex justify-end">
+              <Link to="/forgot-password" className="text-xs font-bold text-[#2563EB] hover:underline">Lupa password?</Link>
+            </div>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="w-full min-h-[46px] rounded-full bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] text-white font-bold text-sm hover:opacity-95 disabled:opacity-60 flex items-center justify-center gap-2 shadow-[0_12px_26px_-6px_rgba(37,99,235,0.40)] transition-opacity"
+            >
+              {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />} Masuk
+            </button>
+          </form>
 
-        {import.meta.env.DEV && (
-          <div className="mt-5 p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600">
-            <p className="font-semibold text-slate-700 mb-1">Akun Demo (Mode Dev):</p>
-            <p>Peserta: <code>peserta@tryoutcpns.id</code> / <code>Peserta123!</code></p>
-            <p>Admin: <code>admin@tryoutcpns.id</code> / <code>Admin123!</code></p>
-          </div>
-        )}
+          {import.meta.env.DEV && (
+            <div className="mt-5 p-3.5 rounded-xl bg-[#F4F8FF] border border-slate-200 text-xs text-[#525866]">
+              <p className="font-bold text-[#1E2030] mb-1">Akun Demo (Mode Dev):</p>
+              <p>Peserta: <code className="font-telemetry text-[#1E2030]">peserta@tryoutcpns.id</code> / <code className="font-telemetry text-[#1E2030]">Peserta123!</code></p>
+              <p>Admin: <code className="font-telemetry text-[#1E2030]">admin@tryoutcpns.id</code> / <code className="font-telemetry text-[#1E2030]">Admin123!</code></p>
+            </div>
+          )}
 
-        <p className="mt-6 text-center text-sm text-slate-600">
-          Belum punya akun? <Link to="/register" className="text-blue-600 font-semibold hover:underline">Daftar Sekarang</Link>
-        </p>
+          <p className="mt-6 text-center text-sm text-[#525866]">
+            Belum punya akun? <Link to="/register" className="text-[#2563EB] font-bold hover:underline">Daftar Sekarang</Link>
+          </p>
+        </div>
       </div>
     </div>
   );
@@ -109,6 +120,8 @@ export function RegisterPage() {
   const [successMsg, setSuccessMsg] = useState('');
   const [mode, setMode] = useState('buy'); // 'buy' | 'account'
   const [batches, setBatches] = useState([]);
+  const [batchesLoading, setBatchesLoading] = useState(true);
+  const [batchesError, setBatchesError] = useState(false);
   const [qrisInfo, setQrisInfo] = useState({});
   const [selectedBatchId, setSelectedBatchId] = useState(initialBatchId);
   const [formationTrack, setFormationTrack] = useState('UMUM');
@@ -126,20 +139,31 @@ export function RegisterPage() {
     resolver: zodResolver(registerSchema),
   });
 
-  useEffect(() => {
-    api.get('/batches').then((res) => {
-      const open = (res.data.data || []).filter((b) => b.registration_status === 'OPEN');
-      setBatches(open);
-      if (open.length === 0) {
-        setMode('account');
-      } else {
-        setSelectedBatchId((cur) => {
-          if (cur && open.some((b) => b.id === cur)) return cur;
-          return open[0].id;
-        });
-      }
-    }).catch(() => {});
+  const loadRegistrationData = () => {
+    setBatchesLoading(true);
+    setBatchesError(false);
+    api.get('/batches')
+      .then((res) => {
+        const open = (res.data.data || []).filter((b) => b.registration_status === 'OPEN');
+        setBatches(open);
+        if (open.length > 0) {
+          setSelectedBatchId((cur) => {
+            if (cur && open.some((b) => b.id === cur)) return cur;
+            return open[0].id;
+          });
+        }
+      })
+      .catch(() => {
+        setBatchesError(true);
+      })
+      .finally(() => {
+        setBatchesLoading(false);
+      });
     api.get('/payments/qris-info').then((res) => setQrisInfo(res.data.data || {})).catch(() => {});
+  };
+
+  useEffect(() => {
+    loadRegistrationData();
   }, []);
 
   useEffect(() => {
@@ -237,17 +261,18 @@ export function RegisterPage() {
     );
 
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 py-10">
-        <div className="w-full max-w-3xl bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8 space-y-6">
+      <div className="min-h-screen bg-[#F4F8FF] flex flex-col text-[#1E2030]">
+        <PublicNavbar />
+        <div className="flex-1 flex items-center justify-center p-4 py-10">
+          <div className="w-full max-w-3xl bg-white rounded-3xl shadow-[0_24px_60px_-20px_rgba(30,64,175,0.14)] border border-slate-200/80 p-6 sm:p-8 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-            <div className="flex items-center gap-2 font-bold text-slate-900">
-              <ShieldCheck className="w-6 h-6 text-blue-600" />
-              <span>Tryout CPNS 2026–2027</span>
-            </div>
+            <Link to="/" className="inline-flex items-center font-extrabold text-xl tracking-tight text-[#1E2030]">
+              Bintang<span className="text-[#2563EB]">CASN</span>
+            </Link>
             {!autoApproved && expMs > 0 && (
-              <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-mono font-bold ${leftSec > 0 ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-rose-50 text-rose-700 border border-rose-200'}`}>
-                <Clock className="w-3.5 h-3.5" />
-                {leftSec > 0 ? `Batas Bayar ${formatSeconds(leftSec)}` : 'Kedaluwarsa'}
+              <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-telemetry font-bold ${leftSec > 0 ? 'bg-[#FEF3C7] text-[#92400E]' : 'bg-[#FEE2E2] text-[#B91C1C]'}`}>
+                <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{leftSec > 0 ? `Batas Bayar ${formatSeconds(leftSec)}` : 'Kedaluwarsa'}</span>
               </span>
             )}
           </div>
@@ -377,143 +402,187 @@ export function RegisterPage() {
             </>
           )}
         </div>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 py-8">
-      <div className={`w-full ${mode === 'buy' ? 'max-w-4xl' : 'max-w-md'} bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8`}>
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+    <div className="min-h-screen bg-[#F4F8FF] flex flex-col text-[#1E2030]">
+      <PublicNavbar />
+      <div className="flex-1 flex items-center justify-center p-4 py-8 sm:py-10">
+        <div className={`w-full ${mode === 'buy' ? 'max-w-4xl' : 'max-w-md'} bg-white rounded-3xl shadow-[0_24px_60px_-20px_rgba(30,64,175,0.14)] border border-slate-200/80 p-6 sm:p-8`}>
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-6 pb-5 border-b border-slate-100">
           <div>
-            <Link to="/" className="flex items-center gap-2 font-bold text-slate-900 mb-3">
-              <ShieldCheck className="w-6 h-6 text-blue-600" />
-              <span>Tryout CPNS 2026–2027</span>
+            <Link to="/" className="inline-flex items-center font-extrabold text-xl tracking-tight text-[#1E2030] mb-2">
+              Bintang<span className="text-[#2563EB]">CASN</span>
             </Link>
-            <h1 className="text-2xl font-extrabold text-slate-900">
+            <h1 className="text-2xl font-extrabold text-[#1E2030] tracking-tight">
               {mode === 'buy' ? 'Beli Paket Tryout & Daftar' : 'Buat Akun Peserta'}
             </h1>
-            <p className="text-sm text-slate-500 mt-1">
+            <p className="text-xs sm:text-sm text-[#525866] mt-1">
               {mode === 'buy'
-                ? 'Isi data diri dan pilih paket TO — QRIS pembayaran langsung muncul setelah daftar.'
-                : 'Daftar akun terlebih dahulu untuk melihat jadwal batch tryout.'}
+                ? 'Isi data diri dan pilih paket tryout: QRIS pembayaran langsung muncul setelah daftar.'
+                : 'Daftar akun terlebih dahulu untuk melihat jadwal batch dan latihan drilling.'}
             </p>
           </div>
-          {batches.length > 0 && (
-            <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => setMode('buy')}
-                className={`px-3 py-1.5 rounded-lg transition ${mode === 'buy' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-600'}`}
-              >
-                Beli Paket TO
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode('account')}
-                className={`px-3 py-1.5 rounded-lg transition ${mode === 'account' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-600'}`}
-              >
-                Daftar Akun Saja
-              </button>
-            </div>
-          )}
+          <div className="inline-flex rounded-full bg-[#EFF6FF] p-1 text-xs font-bold border border-[#DBEAFE]">
+            <button
+              type="button"
+              onClick={() => setMode('buy')}
+              className={`min-h-[38px] px-4 rounded-full transition-colors ${mode === 'buy' ? 'bg-[#2563EB] text-white shadow-xs' : 'text-[#525866] hover:text-[#1E2030]'}`}
+            >
+              Beli Paket TO
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('account')}
+              className={`min-h-[38px] px-4 rounded-full transition-colors ${mode === 'account' ? 'bg-[#2563EB] text-white shadow-xs' : 'text-[#525866] hover:text-[#1E2030]'}`}
+            >
+              Daftar Akun Saja
+            </button>
+          </div>
         </div>
 
         {error && (
-          <div className="mb-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-sm">{error}</div>
+          <div className="mb-4 p-3 rounded-xl bg-[#FEE2E2] border border-rose-200 text-[#B91C1C] text-xs sm:text-sm font-medium">{error}</div>
         )}
         {successMsg ? (
-          <div className="mt-4 p-5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm space-y-3">
-            <div className="flex items-center gap-2 font-bold text-base"><MailCheck className="w-5 h-5" /> Registrasi Berhasil!</div>
+          <div className="mt-4 p-5 rounded-2xl bg-[#ECFDF5] border border-[#A7F3D0] text-[#15803D] text-sm space-y-3">
+            <div className="flex items-center gap-2 font-bold text-base"><MailCheck className="w-5 h-5" aria-hidden="true" /> Registrasi Berhasil!</div>
             <p>{successMsg}</p>
-            <Link to="/login" className="inline-block px-4 py-2 rounded-lg bg-emerald-600 text-white font-semibold">Ke Halaman Login</Link>
+            <Link to="/login" className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-full bg-[#15803D] text-white font-bold text-xs">Ke Halaman Login</Link>
           </div>
         ) : (
           <form onSubmit={handleSubmit(onSubmit)} className={mode === 'buy' ? 'grid md:grid-cols-2 gap-6 items-start' : 'space-y-4'}>
             <div className="space-y-3.5">
-              {mode === 'buy' && <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider">1. Data Peserta</h2>}
+              {mode === 'buy' && <h2 className="text-xs font-extrabold text-[#2563EB] uppercase tracking-wider">1. Data Peserta</h2>}
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Nama Lengkap</label>
-                <input {...register('full_name')} className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" placeholder="Contoh: Andi Wijaya" />
-                {errors.full_name && <p className="text-xs text-rose-600 mt-1">{errors.full_name.message}</p>}
+                <label htmlFor="reg-fullname" className="block text-xs font-bold text-[#1E2030] mb-1.5">Nama Lengkap</label>
+                <input id="reg-fullname" {...register('full_name')} className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-white text-sm focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 outline-none" placeholder="Nama lengkap Anda" />
+                {errors.full_name && <p className="text-xs text-[#B91C1C] mt-1">{errors.full_name.message}</p>}
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Email</label>
-                <input {...register('email')} type="email" className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" placeholder="andi@email.com" />
-                {errors.email && <p className="text-xs text-rose-600 mt-1">{errors.email.message}</p>}
+                <label htmlFor="reg-email" className="block text-xs font-bold text-[#1E2030] mb-1.5">Email</label>
+                <input id="reg-email" {...register('email')} type="email" className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-white text-sm focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 outline-none" placeholder="email@domain.com" />
+                {errors.email && <p className="text-xs text-[#B91C1C] mt-1">{errors.email.message}</p>}
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Nomor WhatsApp</label>
-                <input {...register('whatsapp')} className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" placeholder="0812xxxxxxxx" />
-                {errors.whatsapp && <p className="text-xs text-rose-600 mt-1">{errors.whatsapp.message}</p>}
+                <label htmlFor="reg-whatsapp" className="block text-xs font-bold text-[#1E2030] mb-1.5">Nomor WhatsApp</label>
+                <input id="reg-whatsapp" {...register('whatsapp')} className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-white text-sm font-telemetry focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 outline-none" placeholder="08xxxxxxxxxx" />
+                {errors.whatsapp && <p className="text-xs text-[#B91C1C] mt-1">{errors.whatsapp.message}</p>}
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Password</label>
-                <input {...register('password')} type="password" className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" placeholder="Minimal 8 karakter" />
-                {errors.password && <p className="text-xs text-rose-600 mt-1">{errors.password.message}</p>}
+                <label htmlFor="reg-password" className="block text-xs font-bold text-[#1E2030] mb-1.5">Password</label>
+                <input id="reg-password" {...register('password')} type="password" className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-white text-sm focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 outline-none" placeholder="Minimal 8 karakter" />
+                {errors.password && <p className="text-xs text-[#B91C1C] mt-1">{errors.password.message}</p>}
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Konfirmasi Password</label>
-                <input {...register('confirm_password')} type="password" className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" />
-                {errors.confirm_password && <p className="text-xs text-rose-600 mt-1">{errors.confirm_password.message}</p>}
+                <label htmlFor="reg-confirm-password" className="block text-xs font-bold text-[#1E2030] mb-1.5">Konfirmasi Password</label>
+                <input id="reg-confirm-password" {...register('confirm_password')} type="password" className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-white text-sm focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 outline-none" placeholder="Ulangi password Anda" />
+                {errors.confirm_password && <p className="text-xs text-[#B91C1C] mt-1">{errors.confirm_password.message}</p>}
               </div>
             </div>
 
             {mode === 'buy' && (
-              <div className="space-y-4 bg-slate-50 p-5 rounded-2xl border border-slate-200">
-                <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider">2. Pilih Paket Tryout</h2>
+              <div className="space-y-4 bg-[#F4F8FF] p-5 rounded-2xl border border-[#DBEAFE]">
+                <h2 className="text-xs font-extrabold text-[#2563EB] uppercase tracking-wider">2. Pilih Paket Tryout</h2>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Jadwal Batch Tryout</label>
-                  <select
-                    value={selectedBatchId}
-                    onChange={(e) => {
-                      setSelectedBatchId(e.target.value);
-                      setVoucherPreview(null);
-                      setVoucherErr('');
-                    }}
-                    className="w-full px-3 py-2.5 rounded-lg border border-slate-300 bg-white text-sm"
-                  >
-                    {batches.map((b) => {
-                      const rem = Math.max(0, b.max_participants - b.registered_count);
-                      const p = b.is_free || b.period?.is_free ? 'GRATIS' : formatRupiah(b.price ?? b.period?.price ?? defaultPrice);
-                      return (
-                        <option key={b.id} value={b.id}>
-                          {b.name} — {b.exam_date} ({formatTimeShort(b.start_time)} WIB) • {p} • Sisa {rem}
-                        </option>
-                      );
-                    })}
-                  </select>
+                  <label htmlFor="reg-batch-select" className="block text-xs font-bold text-[#1E2030] mb-1.5">Jadwal Batch Tryout</label>
+                  {batchesLoading ? (
+                    <div className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-white flex items-center gap-2 text-xs text-[#525866]">
+                      <Loader2 className="w-4 h-4 animate-spin text-[#2563EB]" aria-hidden="true" />
+                      <span>Memuat jadwal batch terbuka...</span>
+                    </div>
+                  ) : batchesError ? (
+                    <div className="p-3.5 rounded-xl border border-rose-200 bg-[#FEE2E2]/70 space-y-2">
+                      <p className="text-xs font-bold text-[#B91C1C]">
+                        Jadwal tidak dapat dimuat (server backend tidak merespons).
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={loadRegistrationData}
+                          className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-full bg-[#B91C1C] text-white text-[11px] font-bold"
+                        >
+                          <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                          <span>Muat Ulang</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setMode('account')}
+                          className="inline-flex items-center min-h-[36px] px-3 rounded-full bg-white text-[#1E2030] border border-slate-200 text-[11px] font-bold"
+                        >
+                          Daftar Akun Saja
+                        </button>
+                      </div>
+                    </div>
+                  ) : batches.length === 0 ? (
+                    <div className="p-3.5 rounded-xl border border-dashed border-slate-300 bg-white space-y-2">
+                      <p className="text-xs text-[#525866]">Belum ada batch tryout yang sedang dibuka.</p>
+                      <button
+                        type="button"
+                        onClick={() => setMode('account')}
+                        className="text-xs font-bold text-[#2563EB] hover:underline"
+                      >
+                        Lanjutkan Daftar Akun Saja
+                      </button>
+                    </div>
+                  ) : (
+                    <CustomSelect
+                      id="reg-batch-select"
+                      ariaLabel="Pilih Jadwal Batch Tryout"
+                      value={selectedBatchId}
+                      onChange={(val) => {
+                        setSelectedBatchId(val);
+                        setVoucherPreview(null);
+                        setVoucherErr('');
+                      }}
+                      options={batches.map((b) => {
+                        const rem = Math.max(0, b.max_participants - b.registered_count);
+                        const p = b.is_free || b.period?.is_free ? 'GRATIS' : formatRupiah(b.price ?? b.period?.price ?? defaultPrice);
+                        return {
+                          value: b.id,
+                          label: `${b.name} · ${b.exam_date} (${formatTimeShort(b.start_time)} WIB)`,
+                          sublabel: `${p} · Sisa ${rem} kursi`,
+                        };
+                      })}
+                    />
+                  )}
                 </div>
 
                 {selectedBatch && (
-                  <div className="p-3 rounded-xl bg-white border border-slate-200 text-xs text-slate-600 space-y-1">
-                    <p className="font-bold text-slate-900">{selectedBatch.period?.name || selectedBatch.name}</p>
-                    <p className="flex items-center gap-1.5"><Calendar className="w-3.5 h-3.5 text-blue-600" /> {selectedBatch.exam_date}</p>
-                    <p className="flex items-center gap-1.5"><Clock className="w-3.5 h-3.5 text-blue-600" /> {formatTimeShort(selectedBatch.start_time)}–{formatTimeShort(selectedBatch.end_time)} WIB ({selectedBatch.duration_minutes} menit)</p>
+                  <div className="p-3.5 rounded-xl bg-white border border-slate-200/80 text-xs text-[#525866] space-y-1">
+                    <p className="font-bold text-[#1E2030]">{selectedBatch.period?.name || selectedBatch.name}</p>
+                    <p className="flex items-center gap-1.5 font-telemetry"><Calendar className="w-3.5 h-3.5 text-[#2563EB]" aria-hidden="true" /> {selectedBatch.exam_date}</p>
+                    <p className="flex items-center gap-1.5 font-telemetry"><Clock className="w-3.5 h-3.5 text-[#2563EB]" aria-hidden="true" /> {formatTimeShort(selectedBatch.start_time)}–{formatTimeShort(selectedBatch.end_time)} WIB ({selectedBatch.duration_minutes} menit)</p>
                   </div>
                 )}
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Jalur Formasi</label>
-                  <select
+                  <label htmlFor="reg-formation-select" className="block text-xs font-bold text-[#1E2030] mb-1.5">Jalur Formasi</label>
+                  <CustomSelect
+                    id="reg-formation-select"
+                    ariaLabel="Pilih Jalur Formasi"
                     value={formationTrack}
-                    onChange={(e) => setFormationTrack(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm"
-                  >
-                    <option value="UMUM">Umum (PG: TWK 65, TIU 80, TKP 166)</option>
-                    <option value="CUMLAUDE">Cumlaude (PG: TIU 85, Total 311)</option>
-                    <option value="DISABILITAS_PAPUA">Disabilitas / Putra-Putri Papua (TIU 60, Total 286)</option>
-                  </select>
+                    onChange={setFormationTrack}
+                    options={[
+                      { value: 'UMUM', label: 'Umum (PG: TWK 65, TIU 80, TKP 166)' },
+                      { value: 'CUMLAUDE', label: 'Cumlaude (PG: TIU 85, Total 311)' },
+                      { value: 'DISABILITAS_PAPUA', label: 'Disabilitas / Putra-Putri Papua (TIU 60, Total 286)' },
+                    ]}
+                  />
                 </div>
 
                 {!isFreeBatch && (
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1">
-                      <Tag className="w-3.5 h-3.5 text-blue-600" /> Kode Voucher (Opsional)
+                    <label htmlFor="reg-voucher" className="block text-xs font-bold text-[#1E2030] mb-1.5 flex items-center gap-1">
+                      <Tag className="w-3.5 h-3.5 text-[#2563EB]" aria-hidden="true" /> Kode Voucher (Opsional)
                     </label>
                     <div className="flex gap-2">
                       <input
+                        id="reg-voucher"
                         type="text"
                         value={voucherCode}
                         onChange={(e) => {
@@ -521,64 +590,66 @@ export function RegisterPage() {
                           setVoucherPreview(null);
                           setVoucherErr('');
                         }}
-                        placeholder="Misal: CASN2026"
-                        className="flex-1 px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-mono uppercase"
+                        placeholder="Kode voucher"
+                        className="flex-1 min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-white text-sm font-telemetry uppercase focus:border-[#2563EB] outline-none"
                       />
                       <button
                         type="button"
                         onClick={handleCheckVoucher}
-                        className="px-3.5 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800"
+                        disabled={!selectedBatchId || !voucherCode.trim()}
+                        className="min-h-[44px] px-4 rounded-xl bg-[#1E2030] text-white text-xs font-bold hover:bg-slate-800 disabled:opacity-50"
                       >
                         Cek
                       </button>
                     </div>
-                    {voucherErr && <p className="text-xs text-rose-600 mt-1">{voucherErr}</p>}
+                    {voucherErr && <p className="text-xs text-[#B91C1C] mt-1">{voucherErr}</p>}
                     {voucherPreview && (
-                      <p className="text-xs text-emerald-700 mt-1 font-semibold">
+                      <p className="text-xs text-[#15803D] mt-1 font-semibold">
                         Voucher {voucherPreview.code} aktif! Diskon {formatRupiah(voucherPreview.discount_amount)}.
                       </p>
                     )}
                   </div>
                 )}
 
-                <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-xs space-y-1">
-                  <div className="flex justify-between text-slate-700">
+                <div className="p-3.5 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] text-xs space-y-1">
+                  <div className="flex justify-between text-[#525866]">
                     <span>Harga Paket Tryout:</span>
-                    <span className="font-semibold">{isFreeBatch ? 'GRATIS' : formatRupiah(basePrice)}</span>
+                    <span className="font-bold text-[#1E2030] font-telemetry">{isFreeBatch ? 'GRATIS' : formatRupiah(basePrice)}</span>
                   </div>
                   {voucherPreview && (
-                    <div className="flex justify-between text-emerald-700">
+                    <div className="flex justify-between text-[#15803D]">
                       <span>Diskon Voucher:</span>
-                      <span className="font-semibold">- {formatRupiah(voucherPreview.discount_amount)}</span>
+                      <span className="font-bold font-telemetry">- {formatRupiah(voucherPreview.discount_amount)}</span>
                     </div>
                   )}
-                  <div className="flex justify-between font-bold text-blue-900 pt-1.5 border-t border-blue-200 text-sm">
+                  <div className="flex justify-between font-extrabold text-[#1D4ED8] pt-1.5 border-t border-[#BFDBFE] text-sm">
                     <span>Estimasi Bayar:</span>
-                    <span>{finalBasePrice === 0 ? 'Rp 0 (Gratis)' : `${formatRupiah(finalBasePrice)} + kode unik`}</span>
+                    <span className="font-telemetry">{finalBasePrice === 0 ? 'Rp 0 (Gratis)' : `${formatRupiah(finalBasePrice)} + kode unik`}</span>
                   </div>
                 </div>
 
                 <button
                   type="submit"
                   disabled={isSubmitting || !selectedBatchId}
-                  className="w-full py-3 rounded-xl bg-blue-600 text-white font-bold text-sm hover:bg-blue-700 disabled:opacity-60 flex items-center justify-center gap-2"
+                  className="w-full min-h-[46px] rounded-full bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] text-white font-bold text-sm hover:opacity-95 disabled:opacity-50 flex items-center justify-center gap-2 shadow-[0_12px_26px_-6px_rgba(37,99,235,0.40)] transition-opacity"
                 >
-                  {isSubmitting ? <><Loader2 className="w-4 h-4 animate-spin" /> Memproses...</> : finalBasePrice === 0 ? 'Daftar & Aktifkan Gratis' : 'Beli Paket & Munculkan QRIS'}
+                  {isSubmitting ? <><Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> Memproses...</> : finalBasePrice === 0 ? 'Daftar & Aktifkan Gratis' : 'Beli Paket & Munculkan QRIS'}
                 </button>
               </div>
             )}
 
             {mode === 'account' && (
-              <button type="submit" disabled={isSubmitting} className="w-full py-2.5 rounded-lg bg-blue-600 text-white font-semibold text-sm hover:bg-blue-700 disabled:opacity-60">
+              <button type="submit" disabled={isSubmitting} className="w-full min-h-[46px] rounded-full bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] text-white font-bold text-sm hover:opacity-95 disabled:opacity-60">
                 {isSubmitting ? 'Memproses...' : 'Daftar Sekarang'}
               </button>
             )}
           </form>
         )}
 
-        <p className="mt-6 text-center text-sm text-slate-600">
-          Sudah punya akun? <Link to="/login" className="text-blue-600 font-semibold hover:underline">Masuk</Link>
+        <p className="mt-6 text-center text-sm text-[#525866]">
+          Sudah punya akun? <Link to="/login" className="text-[#2563EB] font-bold hover:underline">Masuk</Link>
         </p>
+      </div>
       </div>
     </div>
   );

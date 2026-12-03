@@ -580,3 +580,5 @@ export function AdminQuestionsPage() {
   );
 }
 
+export default AdminQuestionsPage;
+

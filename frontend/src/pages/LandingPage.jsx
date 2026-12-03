@@ -4,11 +4,14 @@ import {
   Clock, Award, BarChart3, CheckCircle2,
   Calendar, ArrowRight, BookOpen, Lock, Users,
   Menu, X, Layers, Plus, Home, User as UserIcon, LayoutGrid, Send, Settings, Check,
-  ChevronDown, RefreshCw, QrCode, FileDown, ShieldAlert, MessageCircle, Flag
+  ChevronDown, RefreshCw, QrCode, FileDown, ShieldAlert, MessageCircle, Flag,
+  Copy, Upload, Tag, Loader2
 } from 'lucide-react';
-import api from '../services/api';
-import { formatRupiah, formatTimeShort } from '../utils/formatters';
+import api, { BASE_ORIGIN } from '../services/api';
+import { formatRupiah, formatSeconds, formatTimeShort } from '../utils/formatters';
 import { useAuth } from '../contexts/AuthContext';
+import CustomSelect from '../components/CustomSelect';
+import PublicNavbar from '../components/PublicNavbar';
 
 const SKD_PREVIEW_ITEMS = [
   {
@@ -133,15 +136,15 @@ const CPNS_FAQS = [
 ];
 
 export default function LandingPage() {
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, establishSession } = useAuth();
   const [batches, setBatches] = useState([]);
   const [batchesLoading, setBatchesLoading] = useState(true);
   const [batchesError, setBatchesError] = useState(false);
   const [price, setPrice] = useState(null);
   const [priceLoading, setPriceLoading] = useState(true);
   const [priceError, setPriceError] = useState(false);
+  const [qrisInfo, setQrisInfo] = useState({});
   const [adminWhatsapp, setAdminWhatsapp] = useState('');
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeSubtestIdx, setActiveSubtestIdx] = useState(0);
 
   // Interactive controls across sections
@@ -154,6 +157,29 @@ export default function LandingPage() {
   const [activeMaterialIdx, setActiveMaterialIdx] = useState(0);
   const [openFaqIdx, setOpenFaqIdx] = useState(0);
 
+  // Inline Booking & QRIS Payment state
+  const [selectedBatchId, setSelectedBatchId] = useState('');
+  const [bookingFormation, setBookingFormation] = useState('UMUM');
+  const [bookingVoucher, setBookingVoucher] = useState('');
+  const [voucherPreview, setVoucherPreview] = useState(null);
+  const [voucherErr, setVoucherErr] = useState('');
+  const [checkingVoucher, setCheckingVoucher] = useState(false);
+  const [bookingForm, setBookingForm] = useState({
+    full_name: '',
+    email: '',
+    whatsapp: '',
+    password: '',
+    confirm_password: '',
+  });
+  const [bookingSubmitting, setBookingSubmitting] = useState(false);
+  const [bookingError, setBookingError] = useState('');
+  const [checkoutResult, setCheckoutResult] = useState(null);
+  const [copiedNominal, setCopiedNominal] = useState(false);
+  const [nowMs, setNowMs] = useState(Date.now());
+  const [uploadingProof, setUploadingProof] = useState(false);
+  const [proofUploaded, setProofUploaded] = useState(false);
+  const [payerNotes, setPayerNotes] = useState('');
+
   const loadLandingData = () => {
     setBatchesLoading(true);
     setBatchesError(false);
@@ -161,7 +187,12 @@ export default function LandingPage() {
       .then((res) => {
         const all = res.data.data || [];
         const open = all.filter((b) => b.registration_status === 'OPEN');
-        setBatches((open.length > 0 ? open : all).slice(0, 8));
+        const list = (open.length > 0 ? open : all).slice(0, 8);
+        setBatches(list);
+        if (open.length > 0) {
+          const firstAvail = open.find((b) => b.max_participants - b.registered_count > 0) || open[0];
+          setSelectedBatchId((cur) => (cur && open.some((b) => b.id === cur) ? cur : firstAvail.id));
+        }
       })
       .catch(() => {
         setBatchesError(true);
@@ -175,6 +206,7 @@ export default function LandingPage() {
     api.get('/payments/qris-info')
       .then((res) => {
         const data = res.data.data || {};
+        setQrisInfo(data);
         if (data.tryout_price) setPrice(Number(data.tryout_price));
         if (data.admin_whatsapp) setAdminWhatsapp(String(data.admin_whatsapp));
       })
@@ -191,17 +223,119 @@ export default function LandingPage() {
   }, []);
 
   useEffect(() => {
-    if (!mobileMenuOpen) return undefined;
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') setMobileMenuOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [mobileMenuOpen]);
+    if (!checkoutResult || checkoutResult.autoApproved) return undefined;
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [checkoutResult]);
 
   const activeSubtest = SKD_PREVIEW_ITEMS[activeSubtestIdx];
   const activeMaterial = SKD_PREVIEW_ITEMS[activeMaterialIdx];
   const activeThreshold = FORMATION_THRESHOLDS.find((f) => f.id === formationTrack) || FORMATION_THRESHOLDS[0];
+  const openBatches = batches.filter((b) => b.registration_status === 'OPEN' && (b.max_participants - b.registered_count) > 0);
+  const selectedBookingBatch = openBatches.find((b) => b.id === selectedBatchId) || openBatches[0] || null;
+  const isBookingBatchFree = Boolean(selectedBookingBatch?.is_free || selectedBookingBatch?.period?.is_free);
+  const bookingBasePrice = selectedBookingBatch
+    ? (isBookingBatchFree ? 0 : Number(selectedBookingBatch.price ?? selectedBookingBatch.period?.price ?? price ?? 0))
+    : Number(price ?? 0);
+  const bookingFinalPrice = voucherPreview ? Number(voucherPreview.final_amount) : bookingBasePrice;
+
+  const handleCheckVoucher = async () => {
+    if (!selectedBatchId || !bookingVoucher.trim()) return;
+    setCheckingVoucher(true);
+    setVoucherErr('');
+    setVoucherPreview(null);
+    try {
+      const res = await api.post(`/batches/${selectedBatchId}/validate-voucher`, {
+        code: bookingVoucher.trim(),
+      });
+      setVoucherPreview(res.data.data);
+    } catch (err) {
+      setVoucherErr(err.response?.data?.message || 'Kode voucher tidak valid.');
+    } finally {
+      setCheckingVoucher(false);
+    }
+  };
+
+  const handleBookingSubmit = async (e) => {
+    e.preventDefault();
+    setBookingError('');
+    if (!bookingForm.full_name.trim() || bookingForm.full_name.trim().length < 3) {
+      setBookingError('Nama lengkap minimal 3 karakter.');
+      return;
+    }
+    if (!bookingForm.email.trim()) {
+      setBookingError('Email wajib diisi.');
+      return;
+    }
+    if (!bookingForm.whatsapp.trim() || bookingForm.whatsapp.trim().length < 9) {
+      setBookingError('Nomor WhatsApp minimal 9 digit.');
+      return;
+    }
+    if (bookingForm.password.length < 8) {
+      setBookingError('Password minimal 8 karakter.');
+      return;
+    }
+    if (bookingForm.password !== bookingForm.confirm_password) {
+      setBookingError('Konfirmasi password tidak cocok.');
+      return;
+    }
+    if (!selectedBookingBatch) {
+      setBookingError('Silakan pilih jadwal batch yang tersedia.');
+      return;
+    }
+
+    setBookingSubmitting(true);
+    try {
+      const res = await api.post('/auth/register-and-buy', {
+        full_name: bookingForm.full_name.trim(),
+        email: bookingForm.email.trim(),
+        whatsapp: bookingForm.whatsapp.trim(),
+        password: bookingForm.password,
+        confirm_password: bookingForm.confirm_password,
+        batch_id: selectedBookingBatch.id,
+        formation_track: bookingFormation,
+        voucher_code: bookingVoucher.trim() || null,
+      });
+      const data = res.data.data;
+      establishSession(data);
+      if (data.qrisInfo) setQrisInfo(data.qrisInfo);
+      setCheckoutResult(data);
+    } catch (err) {
+      setBookingError(err.response?.data?.message || 'Registrasi dan pemesanan batch gagal.');
+    } finally {
+      setBookingSubmitting(false);
+    }
+  };
+
+  const handleCopyNominal = async (amount) => {
+    try {
+      await navigator.clipboard.writeText(String(amount));
+      setCopiedNominal(true);
+      setTimeout(() => setCopiedNominal(false), 2000);
+    } catch {
+      setBookingError(`Salin nominal manual: ${amount}`);
+    }
+  };
+
+  const handleUploadProof = async (file) => {
+    if (!file || !checkoutResult?.payment?.id) return;
+    setUploadingProof(true);
+    setBookingError('');
+    try {
+      const form = new FormData();
+      form.append('proof', file);
+      if (payerNotes.trim()) form.append('payer_notes', payerNotes.trim());
+      await api.post(`/payments/${checkoutResult.payment.id}/upload-proof`, form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setProofUploaded(true);
+    } catch (err) {
+      setBookingError(err.response?.data?.message || 'Gagal mengunggah bukti pembayaran.');
+    } finally {
+      setUploadingProof(false);
+    }
+  };
+
   const filteredBatches = batches.filter((b) => {
     const isFree = Boolean(b.is_free || b.period?.is_free);
     if (batchFilter === 'FREE') return isFree;
@@ -210,139 +344,9 @@ export default function LandingPage() {
   });
   const waDigits = adminWhatsapp.replace(/[^\d]/g, '');
 
-  const navLeft = [
-    { href: '#keunggulan', label: 'Keunggulan' },
-    { href: '#materi', label: 'Materi SKD' },
-    { href: '#jadwal', label: 'Jadwal Batch' },
-  ];
-  const navRight = [
-    { href: '#harga', label: 'Biaya' },
-    { href: '#faq', label: 'FAQ' },
-  ];
-
   return (
     <div className="min-h-screen bg-[#FDFEFF] text-[#1E2030]">
-      {/* Navbar (Clean White, Inset Divider, Centered Brand) */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm">
-        <div className="max-w-[1220px] mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="h-16 lg:h-[72px] flex items-center justify-between lg:grid lg:grid-cols-3 gap-4 border-b border-slate-200/70">
-            {/* Desktop Left Links */}
-            <nav aria-label="Navigasi utama kiri" className="hidden lg:flex items-center gap-7 text-[13px] font-medium text-[#475569]">
-              {navLeft.map((item) => (
-                <a key={item.href} href={item.href} className="hover:text-[#2563EB] transition-colors">
-                  {item.label}
-                </a>
-              ))}
-            </nav>
-
-            {/* Center Brand */}
-            <Link
-              to="/"
-              className="inline-flex items-center font-extrabold text-lg sm:text-xl tracking-tight text-[#1E2030] lg:justify-center"
-            >
-              <span>
-                Bintang<span className="text-[#2563EB]">CASN</span>
-              </span>
-            </Link>
-
-            {/* Desktop Right Links + Account Circle */}
-            <div className="hidden lg:flex items-center justify-end gap-6">
-              <nav aria-label="Navigasi utama kanan" className="flex items-center gap-6 text-[13px] font-medium text-[#475569]">
-                {navRight.map((item) => (
-                  <a key={item.href} href={item.href} className="hover:text-[#2563EB] transition-colors">
-                    {item.label}
-                  </a>
-                ))}
-                {!user && (
-                  <Link to="/login" className="hover:text-[#2563EB] transition-colors">
-                    Masuk
-                  </Link>
-                )}
-              </nav>
-              {user ? (
-                <Link
-                  to={isAdmin ? '/admin' : '/dashboard'}
-                  className="inline-flex items-center justify-center min-h-[40px] px-4 rounded-full bg-[#2563EB] text-white text-xs font-bold hover:bg-[#1D4ED8] transition-colors"
-                >
-                  Dashboard
-                </Link>
-              ) : (
-                <Link
-                  to="/register"
-                  aria-label="Daftar akun peserta Bintang CASN"
-                  title="Daftar Akun"
-                  className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#E0F2FE] text-[#0369A1] border border-[#BAE6FD] hover:bg-[#BAE6FD] transition-colors"
-                >
-                  <UserIcon className="w-4 h-4" aria-hidden="true" />
-                </Link>
-              )}
-            </div>
-
-            {/* Mobile Actions & Menu Trigger */}
-            <div className="flex lg:hidden items-center gap-2">
-              {user ? (
-                <Link
-                  to={isAdmin ? '/admin' : '/dashboard'}
-                  className="inline-flex items-center justify-center min-h-[44px] px-3.5 rounded-full bg-[#2563EB] text-white text-xs font-bold"
-                >
-                  Dashboard
-                </Link>
-              ) : (
-                <Link
-                  to="/register"
-                  className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-full bg-[#1D4ED8] text-white text-xs font-bold"
-                >
-                  Daftar
-                </Link>
-              )}
-              <button
-                type="button"
-                aria-label={mobileMenuOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
-                aria-expanded={mobileMenuOpen}
-                aria-controls="mobile-landing-nav"
-                onClick={() => setMobileMenuOpen((v) => !v)}
-                className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 bg-white text-[#1E2030]"
-              >
-                {mobileMenuOpen ? <X className="w-5 h-5" aria-hidden="true" /> : <Menu className="w-5 h-5" aria-hidden="true" />}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Mobile Drawer */}
-        {mobileMenuOpen && (
-          <div id="mobile-landing-nav" className="lg:hidden border-t border-slate-100 bg-white px-4 py-3 space-y-1 shadow-sm">
-            {[...navLeft, ...navRight].map((item) => (
-              <a
-                key={item.href}
-                href={item.href}
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center min-h-[44px] px-3 rounded-lg text-sm font-medium text-[#1E2030] hover:bg-[#EFF6FF]"
-              >
-                {item.label}
-              </a>
-            ))}
-            {!user && (
-              <div className="pt-2 mt-2 border-t border-slate-100 flex gap-2">
-                <Link
-                  to="/login"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex-1 inline-flex items-center justify-center min-h-[44px] rounded-full border border-slate-200 text-sm font-semibold text-[#1E2030]"
-                >
-                  Masuk
-                </Link>
-                <Link
-                  to="/register"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex-1 inline-flex items-center justify-center min-h-[44px] rounded-full bg-[#1D4ED8] text-sm font-semibold text-white"
-                >
-                  Daftar Akun
-                </Link>
-              </div>
-            )}
-          </div>
-        )}
-      </header>
+      <PublicNavbar />
 
       <main>
         {/* Hero Section */}
@@ -406,13 +410,23 @@ export default function LandingPage() {
                     </p>
 
                     <div className="mt-7">
-                      <Link
-                        to={user ? (isAdmin ? '/admin' : '/dashboard') : '/register'}
-                        className="inline-flex items-center justify-center gap-2.5 min-h-[44px] px-7 rounded-full bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] text-white text-[13px] font-bold shadow-[0_14px_28px_-6px_rgba(37,99,235,0.45)] hover:opacity-95 transition-opacity"
-                      >
-                        <span>{user ? 'Buka Dashboard' : 'Daftar & Mulai'}</span>
-                        <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                      </Link>
+                      {user ? (
+                        <Link
+                          to={isAdmin ? '/admin' : '/dashboard'}
+                          className="inline-flex items-center justify-center gap-2.5 min-h-[44px] px-7 rounded-full bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] text-white text-[13px] font-bold shadow-[0_14px_28px_-6px_rgba(37,99,235,0.45)] hover:opacity-95 transition-opacity"
+                        >
+                          <span>Buka Dashboard</span>
+                          <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                        </Link>
+                      ) : (
+                        <a
+                          href="#form-booking"
+                          className="inline-flex items-center justify-center gap-2.5 min-h-[44px] px-7 rounded-full bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] text-white text-[13px] font-bold shadow-[0_14px_28px_-6px_rgba(37,99,235,0.45)] hover:opacity-95 transition-opacity"
+                        >
+                          <span>Daftar & Mulai</span>
+                          <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                        </a>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -444,8 +458,8 @@ export default function LandingPage() {
               {/* RIGHT COLUMN: Sleek White Phone + Staggered Floating Cards + Lower Info Row */}
               <div className="lg:col-span-7 flex flex-col items-center lg:items-start">
                 <div className="w-full flex flex-col md:flex-row items-center md:items-start justify-center lg:justify-start gap-5 xl:gap-7">
-                  {/* Upright Sleek White-Bezel Smartphone */}
-                  <div className="relative shrink-0 w-[248px] sm:w-[258px] rounded-[36px] bg-white p-[8px] ring-1 ring-[#DBEAFE] shadow-[0_32px_72px_-16px_rgba(30,64,175,0.22)]">
+                  {/* Upright Tall Realistic iPhone Hardware Mockup (1:2.15 proportions) */}
+                  <div className="relative shrink-0 w-[230px] sm:w-[238px]">
                     {/* Subtle Secondary Card Peeking Behind Top-Right Edge of Phone (Desktop) */}
                     <div
                       aria-hidden="true"
@@ -457,7 +471,7 @@ export default function LandingPage() {
                     </div>
 
                     {/* Small Overlapping Pill on Left Margin */}
-                    <div className="hidden sm:flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white shadow-[0_14px_34px_-6px_rgba(30,64,175,0.22)] ring-1 ring-slate-100 absolute -left-28 top-[42.5%] z-20">
+                    <div className="hidden sm:flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white shadow-[0_14px_34px_-6px_rgba(30,64,175,0.22)] ring-1 ring-slate-100 absolute -left-24 top-[43%] z-20">
                       <span className="w-4 h-4 rounded-full bg-emerald-100 text-emerald-700 inline-flex items-center justify-center text-[9px] font-extrabold">
                         <Check className="w-2.5 h-2.5" aria-hidden="true" />
                       </span>
@@ -466,114 +480,150 @@ export default function LandingPage() {
                       </span>
                     </div>
 
-                    {/* Inner Phone Screen */}
-                    <div className="rounded-[28px] bg-[#EFF6FF] overflow-hidden flex flex-col">
-                      {/* Phone Top Header */}
-                      <div className="px-4 pt-3.5 pb-1.5 flex items-center justify-between">
-                        <span className="text-[11px] font-extrabold tracking-tight text-[#1E2030]">
-                          Bintang<span className="text-[#2563EB]">CASN</span>
-                        </span>
-                        <span className="flex flex-col gap-[3px]" aria-hidden="true">
-                          <span className="w-3.5 h-[1.5px] rounded-full bg-[#1E2030]" />
-                          <span className="w-3.5 h-[1.5px] rounded-full bg-[#1E2030]" />
-                          <span className="w-3.5 h-[1.5px] rounded-full bg-[#1E2030]" />
-                        </span>
-                      </div>
+                    {/* Physical Left Side Buttons (Mute & Volume) */}
+                    <div aria-hidden="true" className="absolute top-[86px] -left-[4px] w-[4px] h-5 rounded-l-sm bg-[#94A3B8]" />
+                    <div aria-hidden="true" className="absolute top-[120px] -left-[4px] w-[4px] h-8 rounded-l-sm bg-[#94A3B8]" />
+                    <div aria-hidden="true" className="absolute top-[162px] -left-[4px] w-[4px] h-8 rounded-l-sm bg-[#94A3B8]" />
+                    {/* Physical Right Side Power Button */}
+                    <div aria-hidden="true" className="absolute top-[134px] -right-[4px] w-[4px] h-12 rounded-r-sm bg-[#94A3B8]" />
 
-                      {/* Phone Greeting */}
-                      <div className="px-4 pt-1 pb-3">
-                        <p className="text-[10.5px] text-[#64697D] font-medium">Siap Lulus,</p>
-                        <p className="text-[14px] font-extrabold text-[#1E2030] leading-tight">Target SKD 2026</p>
-                      </div>
-
-                      {/* Phone Featured Card */}
-                      <div className="mx-3.5 mb-2.5 p-3.5 rounded-[20px] bg-gradient-to-br from-[#2563EB] to-[#1D4ED8] text-white shadow-[0_10px_24px_-8px_rgba(37,99,235,0.5)]">
-                        <div className="flex items-center gap-2.5">
-                          <span className="w-7 h-7 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
-                            <LayoutGrid className="w-3.5 h-3.5 text-white" aria-hidden="true" />
-                          </span>
+                    {/* Outer Silver-Titanium Metallic Rim */}
+                    <div className="rounded-[38px] p-[2.5px] bg-gradient-to-br from-[#F8FAFC] via-[#94A3B8] to-[#475569] shadow-[0_32px_72px_-16px_rgba(30,64,175,0.28)]">
+                      {/* Thin Dark Glass Bezel */}
+                      <div className="rounded-[35.5px] p-[5px] bg-[#141722]">
+                        {/* Inner Phone Screen */}
+                        <div className="rounded-[30.5px] bg-[#EFF6FF] overflow-hidden flex flex-col justify-between min-h-[480px]">
                           <div>
-                            <p className="text-[11px] font-bold leading-snug">Tryout SKD Serentak</p>
-                            <p className="text-[9.5px] text-[#DBEAFE] font-telemetry">110 Soal · 100 Menit</p>
+                            {/* Dynamic Island & iOS Status Bar */}
+                            <div className="px-4 pt-2.5 pb-1 flex items-center justify-between text-[9px] font-bold text-[#1E2030]">
+                              <span className="font-telemetry">09:41</span>
+                              <span className="w-14 h-3.5 rounded-full bg-[#141722]" aria-hidden="true" />
+                              <span className="font-telemetry">5G</span>
+                            </div>
+
+                            {/* Phone Top Header */}
+                            <div className="px-4 pt-2 pb-1.5 flex items-center justify-between">
+                              <span className="text-[11px] font-extrabold tracking-tight text-[#1E2030]">
+                                Bintang<span className="text-[#2563EB]">CASN</span>
+                              </span>
+                              <span className="flex flex-col gap-[3px]" aria-hidden="true">
+                                <span className="w-3.5 h-[1.5px] rounded-full bg-[#1E2030]" />
+                                <span className="w-3.5 h-[1.5px] rounded-full bg-[#1E2030]" />
+                                <span className="w-3.5 h-[1.5px] rounded-full bg-[#1E2030]" />
+                              </span>
+                            </div>
+
+                            {/* Phone Greeting */}
+                            <div className="px-4 pt-1 pb-2.5">
+                              <p className="text-[10px] text-[#64697D] font-medium">Siap Lulus,</p>
+                              <p className="text-[13.5px] font-extrabold text-[#1E2030] leading-tight">Target SKD 2026</p>
+                            </div>
+
+                            {/* Phone Featured Card */}
+                            <div className="mx-3 mb-2.5 p-3 rounded-[18px] bg-gradient-to-br from-[#2563EB] to-[#1D4ED8] text-white shadow-[0_10px_24px_-8px_rgba(37,99,235,0.5)]">
+                              <div className="flex items-center gap-2">
+                                <span className="w-6 h-6 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
+                                  <LayoutGrid className="w-3 h-3 text-white" aria-hidden="true" />
+                                </span>
+                                <div>
+                                  <p className="text-[10.5px] font-bold leading-snug">Tryout SKD Serentak</p>
+                                  <p className="text-[9px] text-[#DBEAFE] font-telemetry">110 Soal · 100 Menit</p>
+                                </div>
+                              </div>
+                              <div className="mt-3.5 flex items-center justify-between">
+                                {user ? (
+                                  <Link
+                                    to={isAdmin ? '/admin' : '/dashboard/batches'}
+                                    className="inline-flex items-center justify-center px-3.5 py-1 rounded-full bg-[#1E40AF] hover:bg-[#1E3A8A] text-[9.5px] font-bold text-white transition-colors"
+                                  >
+                                    Mulai
+                                  </Link>
+                                ) : (
+                                  <a
+                                    href="#form-booking"
+                                    className="inline-flex items-center justify-center px-3.5 py-1 rounded-full bg-[#1E40AF] hover:bg-[#1E3A8A] text-[9.5px] font-bold text-white transition-colors"
+                                  >
+                                    Mulai
+                                  </a>
+                                )}
+                                <svg width="52" height="16" viewBox="0 0 56 18" fill="none" aria-hidden="true">
+                                  <rect x="2" y="10" width="2.5" height="6" rx="1" fill="white" fillOpacity="0.45" />
+                                  <rect x="7" y="7" width="2.5" height="9" rx="1" fill="white" fillOpacity="0.6" />
+                                  <rect x="12" y="11" width="2.5" height="5" rx="1" fill="white" fillOpacity="0.45" />
+                                  <rect x="17" y="5" width="2.5" height="11" rx="1" fill="white" fillOpacity="0.75" />
+                                  <rect x="22" y="8" width="2.5" height="8" rx="1" fill="white" fillOpacity="0.55" />
+                                  <path d="M30 14L38 8L43 11L53 3" stroke="white" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                                  <path d="M49 3H53V7" stroke="white" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                                </svg>
+                              </div>
+                            </div>
+
+                            {/* Phone Bottom White Sheet */}
+                            <div className="bg-[#F4F8FF] rounded-t-[22px] px-3 pt-7 pb-3">
+                              <div className="flex items-center justify-between px-1 mb-2">
+                                <span className="text-[10px] font-bold text-[#1E2030]">Subtes SKD</span>
+                                <span className="text-[9px] font-semibold text-[#2563EB]">Rincian</span>
+                              </div>
+
+                              <div className="space-y-1.5" role="tablist" aria-label="Pilih subtes SKD untuk melihat rincian">
+                                {SKD_PREVIEW_ITEMS.map((item, idx) => {
+                                  const selected = idx === activeSubtestIdx;
+                                  return (
+                                    <button
+                                      key={item.code}
+                                      type="button"
+                                      role="tab"
+                                      aria-selected={selected}
+                                      onClick={() => setActiveSubtestIdx(idx)}
+                                      className={`w-full text-left rounded-xl px-2 py-2 flex items-center justify-between gap-1.5 transition-all ${
+                                        selected
+                                          ? 'bg-white shadow-[0_6px_18px_-6px_rgba(37,99,235,0.20)] ring-1 ring-[#BFDBFE]'
+                                          : 'bg-white/90 hover:bg-white shadow-[0_2px_8px_rgba(31,34,51,0.03)]'
+                                      }`}
+                                    >
+                                      <div className="flex items-center gap-2 min-w-0">
+                                        <span
+                                          className={`w-5 h-5 rounded-full flex items-center justify-center text-[8px] font-extrabold shrink-0 ${
+                                            selected ? 'bg-[#2563EB] text-white' : 'bg-[#EFF6FF] text-[#2563EB]'
+                                          }`}
+                                        >
+                                          {item.code}
+                                        </span>
+                                        <div className="min-w-0">
+                                          <p className="text-[10px] font-bold text-[#1E2030] leading-none whitespace-nowrap">
+                                            {item.shortName}
+                                          </p>
+                                          <p className="text-[8.5px] text-[#64697D] mt-1 font-telemetry">
+                                            {item.count} · Maks {item.max}
+                                          </p>
+                                        </div>
+                                      </div>
+                                      <span className={`px-1.5 py-0.5 rounded-full text-[8px] font-bold font-telemetry shrink-0 ${item.badgeClass}`}>
+                                        PG {item.pg}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Phone Bottom Nav Bar & iOS Home Indicator */}
+                          <div className="bg-white border-t border-slate-100/80 pt-2 pb-1.5 px-4 space-y-1.5">
+                            <div className="flex items-center justify-between text-[#9AA0B4]">
+                              <Home className="w-3.5 h-3.5 text-[#2563EB]" aria-hidden="true" />
+                              <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span className="w-7 h-7 rounded-full bg-gradient-to-br from-[#2563EB] to-[#1D4ED8] text-white inline-flex items-center justify-center shadow-[0_6px_14px_rgba(37,99,235,0.4)]">
+                                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                              </span>
+                              <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
+                              <UserIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                            </div>
+                            <div className="flex justify-center">
+                              <span className="w-16 h-1 rounded-full bg-slate-300" aria-hidden="true" />
+                            </div>
                           </div>
                         </div>
-                        <div className="mt-4 flex items-center justify-between">
-                          <Link
-                            to={user ? (isAdmin ? '/admin' : '/dashboard/batches') : '/register'}
-                            className="inline-flex items-center justify-center px-4 py-1 rounded-full bg-[#1E40AF] hover:bg-[#1E3A8A] text-[10px] font-bold text-white transition-colors"
-                          >
-                            Mulai
-                          </Link>
-                          <svg width="56" height="18" viewBox="0 0 56 18" fill="none" aria-hidden="true">
-                            <rect x="2" y="10" width="2.5" height="6" rx="1" fill="white" fillOpacity="0.45" />
-                            <rect x="7" y="7" width="2.5" height="9" rx="1" fill="white" fillOpacity="0.6" />
-                            <rect x="12" y="11" width="2.5" height="5" rx="1" fill="white" fillOpacity="0.45" />
-                            <rect x="17" y="5" width="2.5" height="11" rx="1" fill="white" fillOpacity="0.75" />
-                            <rect x="22" y="8" width="2.5" height="8" rx="1" fill="white" fillOpacity="0.55" />
-                            <path d="M30 14L38 8L43 11L53 3" stroke="white" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-                            <path d="M49 3H53V7" stroke="white" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-                          </svg>
-                        </div>
-                      </div>
-
-                      {/* Phone Bottom White Sheet */}
-                      <div className="bg-[#F4F8FF] rounded-t-[24px] px-3.5 pt-8 pb-4">
-                        <div className="flex items-center justify-between px-1 mb-2">
-                          <span className="text-[10.5px] font-bold text-[#1E2030]">Subtes SKD</span>
-                          <span className="text-[9.5px] font-semibold text-[#2563EB]">Rincian</span>
-                        </div>
-
-                        <div className="space-y-2" role="tablist" aria-label="Pilih subtes SKD untuk melihat rincian">
-                          {SKD_PREVIEW_ITEMS.map((item, idx) => {
-                            const selected = idx === activeSubtestIdx;
-                            return (
-                              <button
-                                key={item.code}
-                                type="button"
-                                role="tab"
-                                aria-selected={selected}
-                                onClick={() => setActiveSubtestIdx(idx)}
-                                className={`w-full text-left rounded-2xl px-2.5 py-2 flex items-center justify-between gap-2 transition-all ${
-                                  selected
-                                    ? 'bg-white shadow-[0_6px_18px_-6px_rgba(37,99,235,0.20)] ring-1 ring-[#BFDBFE]'
-                                    : 'bg-white/90 hover:bg-white shadow-[0_2px_8px_rgba(31,34,51,0.03)]'
-                                }`}
-                              >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <span
-                                    className={`w-6 h-6 rounded-full flex items-center justify-center text-[8.5px] font-extrabold shrink-0 ${
-                                      selected ? 'bg-[#2563EB] text-white' : 'bg-[#EFF6FF] text-[#2563EB]'
-                                    }`}
-                                  >
-                                    {item.code}
-                                  </span>
-                                  <div className="min-w-0">
-                                    <p className="text-[10.5px] font-bold text-[#1E2030] leading-none whitespace-nowrap">
-                                      {item.shortName}
-                                    </p>
-                                    <p className="text-[9px] text-[#64697D] mt-1 font-telemetry">
-                                      {item.count} · Maks {item.max}
-                                    </p>
-                                  </div>
-                                </div>
-                                <span className={`px-2 py-0.5 rounded-full text-[8.5px] font-bold font-telemetry shrink-0 ${item.badgeClass}`}>
-                                  PG {item.pg}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* Phone Bottom Nav Bar */}
-                      <div className="px-5 py-2.5 bg-white border-t border-slate-100/80 flex items-center justify-between text-[#9AA0B4]">
-                        <Home className="w-3.5 h-3.5 text-[#2563EB]" aria-hidden="true" />
-                        <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span className="w-8 h-8 rounded-full bg-gradient-to-br from-[#2563EB] to-[#1D4ED8] text-white inline-flex items-center justify-center shadow-[0_6px_14px_rgba(37,99,235,0.4)]">
-                          <Plus className="w-4 h-4" aria-hidden="true" />
-                        </span>
-                        <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
-                        <UserIcon className="w-3.5 h-3.5" aria-hidden="true" />
                       </div>
                     </div>
                   </div>
@@ -1006,41 +1056,102 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* Section 4: Mid-Page Rounded Blue Banner with Tilted Phone (Evaluasi Hasil) */}
-        <section className="py-12 sm:py-16 bg-white overflow-hidden">
+        {/* Section 4: Mid-Page Rounded Blue Banner with Protruding Tall 3D iPhone */}
+        <section className="py-20 sm:py-24 lg:py-28 bg-white overflow-x-clip">
           <div className="max-w-[1220px] mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="relative rounded-[32px] bg-gradient-to-br from-[#2563EB] to-[#1D4ED8] px-6 py-10 sm:px-10 lg:px-14 lg:py-12 text-white shadow-[0_24px_60px_-20px_rgba(29,78,216,0.38)] grid lg:grid-cols-12 gap-8 items-center">
-              {/* Left Tilted Phone Showing Real Result Evaluation */}
-              <div className="lg:col-span-5 flex justify-center">
-                <div className="w-[238px] sm:w-[252px] rounded-[34px] bg-white p-2 shadow-[0_28px_60px_-15px_rgba(15,23,42,0.38)] lg:-rotate-6 transition-transform">
-                  <div className="rounded-[26px] bg-[#F4F8FF] p-3.5 text-[#1E2030] space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10.5px] font-extrabold">Hasil Evaluasi SKD</span>
-                      <span className="px-2 py-0.5 rounded-full bg-[#ECFDF5] text-[#15803D] text-[9px] font-bold">
-                        Lulus PG
-                      </span>
-                    </div>
-                    <div className="p-3 rounded-2xl bg-[#1E2030] text-white">
-                      <p className="text-[9.5px] text-slate-300">Total Skor Simulasi (Jalur Umum)</p>
-                      <p className="text-2xl font-extrabold font-telemetry mt-0.5">378 <span className="text-xs font-normal text-slate-300">/ 550</span></p>
-                    </div>
-                    <div className="space-y-1.5">
-                      {[
-                        { label: 'TWK', val: '85 / 150', pg: 'PG 65' },
-                        { label: 'TIU', val: '115 / 175', pg: 'PG 80' },
-                        { label: 'TKP', val: '178 / 225', pg: 'PG 166' },
-                      ].map((s) => (
-                        <div key={s.label} className="bg-white rounded-xl px-3 py-2 flex items-center justify-between text-[10.5px] shadow-xs">
-                          <span className="font-bold text-[#1E2030]">{s.label}</span>
-                          <span className="text-[#525866] font-telemetry">{s.pg}</span>
-                          <span className="font-extrabold text-[#15803D] font-telemetry">{s.val}</span>
+            <div className="relative rounded-[32px] bg-gradient-to-br from-[#2563EB] to-[#1D4ED8] px-6 py-10 sm:px-10 lg:px-14 lg:py-11 text-white shadow-[0_24px_60px_-20px_rgba(29,78,216,0.38)] grid lg:grid-cols-12 gap-8 items-center">
+              {/* Left Tilted Tall 3D iPhone (1:2.15 aspect ratio, protruding cleanly above & below) */}
+              <div className="lg:col-span-5 flex justify-center lg:-my-24">
+                <div className="relative w-[224px] sm:w-[232px] lg:-rotate-[9deg] transition-transform">
+                  {/* 3D Left Metallic Side Thickness Layer */}
+                  <div
+                    aria-hidden="true"
+                    className="hidden sm:block absolute inset-0 -translate-x-[6px] translate-y-[2px] rounded-[38px] bg-gradient-to-b from-[#CBD5E1] via-[#64748B] to-[#334155]"
+                  />
+
+                  {/* 3D Left Physical Side Buttons */}
+                  <div
+                    aria-hidden="true"
+                    className="absolute top-[86px] -left-[9px] w-[4px] h-5 rounded-l-sm bg-[#94A3B8]"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute top-[122px] -left-[9px] w-[4px] h-9 rounded-l-sm bg-[#94A3B8]"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute top-[168px] -left-[9px] w-[4px] h-9 rounded-l-sm bg-[#94A3B8]"
+                  />
+
+                  {/* Outer Silver-Blue Metallic Rim */}
+                  <div className="relative rounded-[38px] p-[2.5px] bg-gradient-to-br from-[#F8FAFC] via-[#94A3B8] to-[#475569] shadow-[-16px_26px_52px_-12px_rgba(15,23,42,0.48)]">
+                    {/* Inner Thin Dark Glass Bezel */}
+                    <div className="rounded-[35.5px] p-[5px] bg-[#141722]">
+                      {/* Tall iPhone Screen (475px height -> true ~1:2.15 phone proportion) */}
+                      <div className="rounded-[30.5px] bg-[#F4F8FF] text-[#1E2030] overflow-hidden flex flex-col justify-between min-h-[472px]">
+                        <div>
+                          {/* Dynamic Island & Status Bar */}
+                          <div className="px-4 pt-2.5 pb-1.5 flex items-center justify-between text-[9px] font-bold text-[#1E2030]">
+                            <span className="font-telemetry">09:41</span>
+                            <span className="w-14 h-3.5 rounded-full bg-[#141722]" aria-hidden="true" />
+                            <span className="font-telemetry">5G</span>
+                          </div>
+
+                          {/* App Header */}
+                          <div className="px-4 pt-2 pb-2.5 flex items-center justify-between">
+                            <span className="text-[11px] font-extrabold">
+                              Bintang<span className="text-[#2563EB]">CASN</span>
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-[#ECFDF5] text-[#15803D] text-[8.5px] font-bold">
+                              Lulus PG
+                            </span>
+                          </div>
+
+                          {/* Score Summary Card */}
+                          <div className="mx-3.5 p-3.5 rounded-2xl bg-[#1E2030] text-white">
+                            <p className="text-[9px] text-slate-300">Hasil Evaluasi SKD · Jalur Umum</p>
+                            <p className="text-2xl font-extrabold font-telemetry mt-1">
+                              378 <span className="text-xs font-normal text-slate-300">/ 550</span>
+                            </p>
+                          </div>
+
+                          {/* Subtest Rows */}
+                          <div className="px-3.5 pt-3 space-y-2">
+                            {[
+                              { label: 'TWK', val: '85 / 150', pg: 'PG 65' },
+                              { label: 'TIU', val: '115 / 175', pg: 'PG 80' },
+                              { label: 'TKP', val: '178 / 225', pg: 'PG 166' },
+                            ].map((s) => (
+                              <div
+                                key={s.label}
+                                className="bg-white rounded-xl px-3 py-2 flex items-center justify-between text-[10px] shadow-[0_2px_8px_rgba(30,64,175,0.06)]"
+                              >
+                                <span className="font-bold text-[#1E2030]">{s.label}</span>
+                                <span className="text-[#525866] font-telemetry">{s.pg}</span>
+                                <span className="font-extrabold text-[#15803D] font-telemetry">{s.val}</span>
+                              </div>
+                            ))}
+                          </div>
+
+                          {/* Verification Card */}
+                          <div className="mx-3.5 mt-3 p-2.5 rounded-xl bg-[#EFF6FF] border border-[#DBEAFE] flex items-center justify-between text-[9.5px]">
+                            <span className="font-semibold text-[#1E40AF]">Sertifikat Digital</span>
+                            <span className="font-bold text-[#2563EB]">QR Terverifikasi</span>
+                          </div>
                         </div>
-                      ))}
-                    </div>
-                    <div className="pt-1 text-center">
-                      <span className="inline-block w-full py-2 rounded-full bg-[#2563EB] text-white text-[10.5px] font-bold">
-                        Unduh Sertifikat QR
-                      </span>
+
+                        {/* Bottom Action & iOS Home Indicator */}
+                        <div className="px-3.5 pt-3 pb-2 space-y-2.5 bg-white border-t border-slate-100">
+                          <div className="text-center">
+                            <span className="inline-block w-full py-2 rounded-full bg-[#2563EB] text-white text-[10px] font-bold shadow-xs">
+                              Unduh Sertifikat QR
+                            </span>
+                          </div>
+                          <div className="flex justify-center">
+                            <span className="w-16 h-1 rounded-full bg-slate-300" aria-hidden="true" />
+                          </div>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -1055,13 +1166,23 @@ export default function LandingPage() {
                   Buat akun peserta Bintang CASN, coba latihan drilling per topik, atau pesan slot batch tryout serentak langsung dari ponsel maupun laptop Anda.
                 </p>
                 <div className="mt-7">
-                  <Link
-                    to={user ? (isAdmin ? '/admin/batches' : '/dashboard/batches') : '/register'}
-                    className="inline-flex items-center justify-center gap-2.5 min-h-[46px] px-7 rounded-full bg-white text-[#1D4ED8] text-sm font-bold shadow-[0_14px_28px_-6px_rgba(15,23,42,0.28)] hover:bg-[#EFF6FF] transition-colors"
-                  >
-                    <span>{user ? 'Pilih Jadwal Batch' : 'Buat Akun & Daftar Batch'}</span>
-                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                  </Link>
+                  {user ? (
+                    <Link
+                      to={isAdmin ? '/admin/batches' : '/dashboard/batches'}
+                      className="inline-flex items-center justify-center gap-2.5 min-h-[46px] px-7 rounded-full bg-white text-[#1D4ED8] text-sm font-bold shadow-[0_14px_28px_-6px_rgba(15,23,42,0.28)] hover:bg-[#EFF6FF] transition-colors"
+                    >
+                      <span>Pilih Jadwal Batch</span>
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    </Link>
+                  ) : (
+                    <a
+                      href="#form-booking"
+                      className="inline-flex items-center justify-center gap-2.5 min-h-[46px] px-7 rounded-full bg-white text-[#1D4ED8] text-sm font-bold shadow-[0_14px_28px_-6px_rgba(15,23,42,0.28)] hover:bg-[#EFF6FF] transition-colors"
+                    >
+                      <span>Buat Akun & Daftar Batch</span>
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    </a>
+                  )}
                 </div>
               </div>
             </div>
@@ -1185,16 +1306,34 @@ export default function LandingPage() {
                         </span>
                       </div>
                       {remaining > 0 && b.registration_status === 'OPEN' && (
-                        <Link
-                          to={user ? (isAdmin ? '/admin/batches' : `/dashboard/batches?batch=${b.id}`) : `/register?batch=${b.id}`}
-                          className={`w-full inline-flex items-center justify-center min-h-[44px] rounded-full text-xs font-bold transition-colors ${
-                            isFree
-                              ? 'bg-[#ECFDF5] text-[#15803D] hover:bg-[#D1FAE5]'
-                              : 'bg-[#2563EB] text-white hover:bg-[#1D4ED8]'
-                          }`}
-                        >
-                          {isFree ? 'Daftar Batch Gratis' : 'Pilih Jadwal Batch'}
-                        </Link>
+                        user ? (
+                          <Link
+                            to={isAdmin ? '/admin/batches' : `/dashboard/batches?batch=${b.id}`}
+                            className={`w-full inline-flex items-center justify-center min-h-[44px] rounded-full text-xs font-bold transition-colors ${
+                              isFree
+                                ? 'bg-[#ECFDF5] text-[#15803D] hover:bg-[#D1FAE5]'
+                                : 'bg-[#2563EB] text-white hover:bg-[#1D4ED8]'
+                            }`}
+                          >
+                            {isFree ? 'Daftar Batch Gratis' : 'Pilih Jadwal Batch'}
+                          </Link>
+                        ) : (
+                          <a
+                            href="#form-booking"
+                            onClick={() => {
+                              setSelectedBatchId(b.id);
+                              setVoucherPreview(null);
+                              setVoucherErr('');
+                            }}
+                            className={`w-full inline-flex items-center justify-center min-h-[44px] rounded-full text-xs font-bold transition-colors ${
+                              isFree
+                                ? 'bg-[#ECFDF5] text-[#15803D] hover:bg-[#D1FAE5]'
+                                : 'bg-[#2563EB] text-white hover:bg-[#1D4ED8]'
+                            }`}
+                          >
+                            {isFree ? 'Daftar Batch Gratis' : 'Pilih Jadwal Batch'}
+                          </a>
+                        )
                       )}
                     </div>
                   </div>
@@ -1299,109 +1438,605 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* Section 7: Alur Pendaftaran & Transparansi Biaya */}
+        {/* Section 7: Pricelist, Alur Pendaftaran, Booking Tryout & Pembayaran QRIS */}
         <section id="harga" className="scroll-mt-20 py-16 sm:py-20 bg-white">
-          <div className="max-w-[1220px] mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-12 gap-10 items-center">
-            {/* Left: 4 Real Registration Steps */}
-            <div className="lg:col-span-7 space-y-6">
-              <div>
-                <h2 className="text-2xl sm:text-3xl font-extrabold text-[#1E2030]">
-                  Alur Daftar hingga Evaluasi Skor
+          <div className="max-w-[1220px] mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+            {/* Pricelist Header & 2-Card Honest Package Comparison */}
+            <div className="space-y-8">
+              <div className="text-center max-w-2xl mx-auto">
+                <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#EFF6FF] text-[#1D4ED8] text-xs font-bold tracking-wide">
+                  Biaya & Akses Tryout
+                </span>
+                <h2 className="mt-3 text-2xl sm:text-3xl font-extrabold text-[#1E2030]">
+                  Pilihan Paket Tryout SKD CPNS
                 </h2>
-                <p className="mt-2 text-sm text-[#525866]">
-                  Proses reservasi slot transparan tanpa biaya tersembunyi.
+                <p className="mt-2 text-sm text-[#525866] leading-relaxed">
+                  Mulai dari akun gratis untuk latihan drilling dasar hingga paket batch simulasi CAT serentak dengan sertifikat skor ber-QR.
                 </p>
               </div>
 
-              <ol className="grid sm:grid-cols-2 gap-4">
+              <div className="grid md:grid-cols-2 gap-6 max-w-4xl mx-auto items-stretch">
+                {/* Card 1: Akun Gratis & Batch Gratis */}
+                <div className="rounded-3xl bg-[#F4F8FF] border border-slate-200 p-6 sm:p-8 flex flex-col justify-between">
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="px-3 py-1 rounded-full bg-white border border-slate-200 text-[#1E2030] text-xs font-bold">
+                        Akses Awal
+                      </span>
+                      <span className="text-xs font-semibold text-[#525866]">Tanpa Biaya</span>
+                    </div>
+                    <div>
+                      <h3 className="text-xl font-extrabold text-[#1E2030]">Akun & Batch Gratis</h3>
+                      <div className="mt-2 flex items-baseline gap-1.5">
+                        <span className="text-3xl font-extrabold text-[#1E2030] font-telemetry">Rp 0</span>
+                        <span className="text-xs font-medium text-[#525866]">/ akun peserta</span>
+                      </div>
+                      <p className="mt-2 text-xs sm:text-sm text-[#525866] leading-relaxed">
+                        Cocok untuk mencoba antarmuka CAT dan mengikuti batch gratis yang sedang dibuka.
+                      </p>
+                    </div>
+                    <ul className="space-y-2.5 pt-2 border-t border-slate-200/80 text-xs sm:text-sm text-[#1E2030]">
+                      {[
+                        'Akses batch tryout gratis sesuai jadwal terbuka',
+                        'Latihan Drilling Mandiri per subtes (TWK, TIU, TKP)',
+                        'Evaluasi skor otomatis vs ambang batas formasi',
+                        'Pembahasan soal setelah sesi latihan selesai',
+                      ].map((feat) => (
+                        <li key={feat} className="flex items-start gap-2.5">
+                          <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0 mt-0.5" aria-hidden="true" />
+                          <span>{feat}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="mt-6 pt-4">
+                    <a
+                      href="#form-booking"
+                      className="w-full inline-flex items-center justify-center min-h-[44px] px-5 rounded-full bg-white border border-slate-300 text-[#1E2030] text-xs sm:text-sm font-bold hover:bg-slate-50 transition-colors"
+                    >
+                      Daftar Akun Gratis
+                    </a>
+                  </div>
+                </div>
+
+                {/* Card 2: Paket Tryout Batch SKD */}
+                <div className="rounded-3xl bg-gradient-to-br from-[#2563EB] to-[#1D4ED8] text-white p-6 sm:p-8 shadow-[0_24px_60px_-20px_rgba(37,99,235,0.42)] flex flex-col justify-between">
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="px-3 py-1 rounded-full bg-[#1E40AF] text-white text-xs font-bold">
+                        Simulasi Serentak
+                      </span>
+                      <span className="text-xs font-semibold text-[#EFF6FF]">QRIS + Voucher</span>
+                    </div>
+                    <div>
+                      <h3 className="text-xl font-extrabold text-white">Paket Tryout Batch SKD</h3>
+                      <div className="mt-2 flex items-baseline gap-1.5">
+                        {priceLoading ? (
+                          <span className="text-xl font-bold font-telemetry text-[#EFF6FF]">Memuat tarif...</span>
+                        ) : priceError || price === null ? (
+                          <span className="text-2xl font-extrabold font-telemetry text-white">Tarif per Batch</span>
+                        ) : (
+                          <>
+                            <span className="text-3xl font-extrabold font-telemetry text-white">{formatRupiah(price)}</span>
+                            <span className="text-xs font-medium text-[#EFF6FF]">/ batch reguler</span>
+                          </>
+                        )}
+                      </div>
+                      <p className="mt-2 text-xs sm:text-sm text-[#EFF6FF] leading-relaxed">
+                        {priceError || price === null
+                          ? 'Nominal resmi tampil otomatis saat server aktif. Mendukung potongan kode voucher.'
+                          : 'Pembayaran sekali per batch via QRIS dengan kode unik 3 digit dan dukungan kode voucher.'}
+                      </p>
+                    </div>
+                    <ul className="space-y-2.5 pt-2 border-t border-white/20 text-xs sm:text-sm text-white">
+                      {[
+                        'Simulasi CAT serentak 110 soal (TWK, TIU, TKP) dalam 100 menit',
+                        'Timer sinkron server dengan simpan jawaban otomatis',
+                        'Peringkat batch per jalur formasi (Umum, Cumlaude, Disabilitas/Papua)',
+                        'Pembahasan lengkap, filter jawaban salah & analisis waktu per soal',
+                        'Sertifikat ringkasan skor PDF dengan kode verifikasi QR',
+                      ].map((feat) => (
+                        <li key={feat} className="flex items-start gap-2.5">
+                          <CheckCircle2 className="w-4 h-4 text-[#BFDBFE] shrink-0 mt-0.5" aria-hidden="true" />
+                          <span>{feat}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="mt-6 pt-4">
+                    <a
+                      href="#form-booking"
+                      className="w-full inline-flex items-center justify-center min-h-[44px] px-5 rounded-full bg-white text-[#1D4ED8] text-xs sm:text-sm font-bold hover:bg-[#EFF6FF] transition-colors"
+                    >
+                      Pesan Slot Batch Sekarang
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Alur Pendaftaran + Form Booking & QRIS */}
+            <div id="form-booking" className="scroll-mt-24 grid lg:grid-cols-12 gap-10 items-start">
+            {/* Left: 4 Registration Steps + Live QRIS Info Card */}
+            <div className="lg:col-span-5 space-y-6">
+              <div>
+                <h2 className="text-2xl sm:text-3xl font-extrabold text-[#1E2030]">
+                  Pendaftaran & Pembayaran QRIS
+                </h2>
+                <p className="mt-2 text-sm text-[#525866] leading-relaxed">
+                  Daftar akun sekaligus pesan slot batch tryout dalam satu langkah. QRIS pembayaran langsung muncul setelah formulir dikirim.
+                </p>
+              </div>
+
+              <ol className="space-y-3">
                 {[
                   {
                     step: '01',
-                    title: 'Daftar & Verifikasi Email',
-                    desc: 'Buat akun peserta dengan WhatsApp aktif dan klik tautan konfirmasi di kotak masuk email Anda.',
+                    title: 'Isi Data & Pilih Jadwal Batch',
+                    desc: 'Pilih jadwal batch yang masih terbuka serta jalur formasi SKD Anda.',
                   },
                   {
                     step: '02',
-                    title: 'Pilih Batch & Jalur Formasi',
-                    desc: 'Pilih jadwal batch yang tersedia atau gunakan kode voucher potongan jika Anda memilikinya.',
+                    title: 'Masukkan Kode Voucher (Opsional)',
+                    desc: 'Gunakan kode promo yang valid untuk potongan biaya paket tryout.',
                   },
                   {
                     step: '03',
-                    title: 'Konfirmasi QRIS Kode Unik',
-                    desc: 'Untuk batch berbayar, transfer sesuai nominal persis (3 digit unik) dalam 30 menit lalu unggah bukti.',
+                    title: 'Scan QRIS & Transfer Kode Unik',
+                    desc: 'Bayar sesuai nominal persis (termasuk 3 digit unik) dalam 30 menit, lalu unggah bukti.',
                   },
                   {
                     step: '04',
-                    title: 'Ujian CAT & Sertifikat QR',
-                    desc: 'Masuk ruang ujian sesuai jadwal, pantau ranking batch/periode, dan unduh sertifikat PDF ber-QR.',
+                    title: 'Masuk Ruang CAT & Evaluasi',
+                    desc: 'Ikuti ujian serentak sesuai jadwal dan unduh sertifikat skor ber-QR.',
                   },
                 ].map((item) => (
-                  <li key={item.step} className="p-5 rounded-2xl bg-[#F4F8FF] border border-slate-100 space-y-2">
-                    <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-[#2563EB] text-white text-xs font-extrabold font-telemetry">
+                  <li key={item.step} className="p-4 rounded-2xl bg-[#F4F8FF] border border-slate-100 flex items-start gap-3.5">
+                    <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-[#2563EB] text-white text-[11px] font-extrabold font-telemetry shrink-0 mt-0.5">
                       {item.step}
                     </span>
-                    <h3 className="text-sm font-extrabold text-[#1E2030]">{item.title}</h3>
-                    <p className="text-xs text-[#525866] leading-relaxed">{item.desc}</p>
+                    <div>
+                      <h3 className="text-sm font-extrabold text-[#1E2030]">{item.title}</h3>
+                      <p className="text-xs text-[#525866] leading-relaxed mt-0.5">{item.desc}</p>
+                    </div>
                   </li>
                 ))}
               </ol>
-            </div>
 
-            {/* Right: Single Transparent Pricing Card */}
-            <div className="lg:col-span-5">
-              <div className="rounded-3xl bg-[#1E2030] text-white p-7 sm:p-8 shadow-[0_24px_60px_-20px_rgba(15,23,42,0.35)]">
+              {/* Live QRIS Merchant Card */}
+              <div className="rounded-2xl bg-[#1E2030] text-white p-5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold uppercase tracking-wider text-[#93C5FD]">
-                    Biaya Akses Tryout SKD
+                    Metode Pembayaran Resmi
                   </span>
-                  <QrCode className="w-5 h-5 text-[#93C5FD]" aria-hidden="true" />
+                  <QrCode className="w-4 h-4 text-[#93C5FD]" aria-hidden="true" />
                 </div>
-
-                <div className="mt-3 flex items-baseline gap-2">
-                  {priceLoading ? (
-                    <span className="text-xl font-bold text-slate-200">Memuat tarif batch...</span>
-                  ) : priceError || price === null ? (
-                    <span className="text-xl font-bold text-slate-200">Cek tarif langsung di jadwal batch</span>
-                  ) : (
-                    <>
-                      <span className="text-4xl font-extrabold font-telemetry">{formatRupiah(price)}</span>
-                      <span className="text-sm text-slate-300">/ batch reguler</span>
-                    </>
-                  )}
+                <div className="flex items-baseline justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-extrabold">{qrisInfo.qris_merchant_name || 'Bintang CASN'}</p>
+                    <p className="text-xs text-slate-300 mt-0.5">QRIS Statis + Kode Unik 3 Digit</p>
+                  </div>
+                  <div className="text-right">
+                    {priceLoading ? (
+                      <span className="text-xs text-slate-300">Memuat tarif...</span>
+                    ) : priceError || price === null ? (
+                      <span className="text-xs text-slate-300">Lihat per batch</span>
+                    ) : (
+                      <>
+                        <p className="text-xl font-extrabold font-telemetry">{formatRupiah(price)}</p>
+                        <p className="text-[11px] text-slate-300">/ batch reguler</p>
+                      </>
+                    )}
+                  </div>
                 </div>
-
-                <p className="mt-2 text-xs text-slate-300 leading-relaxed">
-                  Batch uji coba gratis tersedia pada jadwal tertentu, dan kode voucher didukung pada saat pendaftaran batch.
-                </p>
-
-                <ul className="mt-6 space-y-2.5 text-xs sm:text-sm text-slate-200">
-                  <li className="flex items-center gap-2.5">
-                    <CheckCircle2 className="w-4 h-4 text-[#93C5FD] shrink-0" aria-hidden="true" />
-                    <span>110 Soal CAT Serentak (TWK, TIU, TKP) + Timer Server</span>
-                  </li>
-                  <li className="flex items-center gap-2.5">
-                    <CheckCircle2 className="w-4 h-4 text-[#93C5FD] shrink-0" aria-hidden="true" />
-                    <span>Pembahasan Soal, Analitik Waktu & Filter Jawaban Salah</span>
-                  </li>
-                  <li className="flex items-center gap-2.5">
-                    <CheckCircle2 className="w-4 h-4 text-[#93C5FD] shrink-0" aria-hidden="true" />
-                    <span>Akses Drilling Mandiri per Topik & Ranking Periode</span>
-                  </li>
-                  <li className="flex items-center gap-2.5">
-                    <CheckCircle2 className="w-4 h-4 text-[#93C5FD] shrink-0" aria-hidden="true" />
-                    <span>Sertifikat Ringkasan Skor PDF dengan Verifikasi QR</span>
-                  </li>
-                </ul>
-
-                <Link
-                  to={user ? (isAdmin ? '/admin/batches' : '/dashboard/batches') : '/register'}
-                  className="mt-7 w-full inline-flex justify-center items-center min-h-[46px] px-6 rounded-full bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] text-white text-sm font-bold hover:opacity-95 transition-opacity"
-                >
-                  {user ? 'Pilih Jadwal Batch' : 'Daftar & Pilih Jadwal'}
-                </Link>
               </div>
             </div>
+
+            {/* Right: Real Interactive Registration + Batch Booking + QRIS Checkout */}
+            <div className="lg:col-span-7">
+              {checkoutResult ? (() => {
+                const { payment, batch, user: regUser, autoApproved } = checkoutResult;
+                const activeQris = checkoutResult.qrisInfo || qrisInfo;
+                const expMs = payment?.expires_at ? new Date(payment.expires_at).getTime() : 0;
+                const leftSec = expMs > nowMs ? Math.floor((expMs - nowMs) / 1000) : 0;
+                const rawWa = String(activeQris.admin_whatsapp || waDigits || '').replace(/[^\d]/g, '');
+                const waPhone = rawWa.startsWith('0') ? `62${rawWa.slice(1)}` : rawWa;
+                const waText = encodeURIComponent(
+                  `Halo Admin Bintang CASN, saya baru mendaftar & memesan paket tryout:\n• Kode Transaksi: ${payment?.transaction_code}\n• Nama: ${regUser?.full_name || '-'}\n• Batch: ${batch?.name || '-'} (${batch?.exam_date || '-'})\n• Nominal Transfer: ${formatRupiah(payment?.total_amount)}`
+                );
+
+                return (
+                  <div className="rounded-3xl bg-white border border-slate-200 shadow-[0_24px_60px_-20px_rgba(30,64,175,0.16)] p-6 sm:p-8 space-y-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                      <div>
+                        <p className="text-xs font-bold text-[#2563EB] uppercase tracking-wider">Checkout & Pembayaran QRIS</p>
+                        <h3 className="text-lg font-extrabold text-[#1E2030] mt-0.5">
+                          {autoApproved ? 'Pendaftaran & Paket Aktif' : 'Selesaikan Pembayaran Batch'}
+                        </h3>
+                      </div>
+                      {!autoApproved && expMs > 0 && (
+                        <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-telemetry font-bold ${leftSec > 0 ? 'bg-[#FEF3C7] text-[#92400E]' : 'bg-[#FEE2E2] text-[#B91C1C]'}`}>
+                          <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>{leftSec > 0 ? `Batas Bayar ${formatSeconds(leftSec)}` : 'Kedaluwarsa'}</span>
+                        </span>
+                      )}
+                    </div>
+
+                    {autoApproved ? (
+                      <div className="p-6 rounded-2xl bg-[#ECFDF5] border border-[#A7F3D0] text-[#15803D] space-y-3 text-center">
+                        <CheckCircle2 className="w-10 h-10 mx-auto" aria-hidden="true" />
+                        <p className="text-base font-extrabold">Slot Tryout Anda Langsung Aktif!</p>
+                        <p className="text-xs sm:text-sm">
+                          Akun <strong>{regUser?.email}</strong> telah terdaftar pada <strong>{batch?.name}</strong> ({batch?.exam_date}) tanpa biaya tambahan.
+                        </p>
+                        <Link
+                          to="/dashboard"
+                          className="inline-flex items-center justify-center min-h-[44px] px-6 rounded-full bg-[#15803D] text-white text-xs font-bold hover:opacity-95"
+                        >
+                          Masuk ke Dashboard
+                        </Link>
+                      </div>
+                    ) : (
+                      <>
+                        {bookingError && (
+                          <div className="p-3 rounded-xl bg-[#FEE2E2] text-[#B91C1C] text-xs font-medium">{bookingError}</div>
+                        )}
+
+                        <div className="grid sm:grid-cols-5 gap-5 items-start">
+                          <div className="sm:col-span-2 bg-[#F4F8FF] p-4 rounded-2xl border border-[#DBEAFE] text-center space-y-2.5">
+                            <p className="text-xs font-extrabold text-[#1E2030]">
+                              {activeQris.qris_merchant_name || 'Bintang CASN'}
+                            </p>
+                            {activeQris.qris_image_url ? (
+                              <img
+                                src={`${BASE_ORIGIN}${activeQris.qris_image_url}`}
+                                alt="QRIS Pembayaran Bintang CASN"
+                                width={200}
+                                height={200}
+                                className="w-44 h-44 object-contain mx-auto rounded-xl border border-slate-200 bg-white p-2"
+                              />
+                            ) : (
+                              <div className="w-44 h-44 mx-auto rounded-xl border-2 border-dashed border-slate-300 bg-white flex items-center justify-center text-xs text-[#525866] p-3">
+                                QRIS belum diunggah Admin
+                              </div>
+                            )}
+                            <p className="text-[11px] text-[#525866] text-left leading-relaxed">
+                              {activeQris.qris_instructions || 'Scan QRIS lalu transfer persis sesuai nominal termasuk 3 digit kode unik.'}
+                            </p>
+                          </div>
+
+                          <div className="sm:col-span-3 space-y-4">
+                            <div className="p-3.5 rounded-2xl bg-[#F4F8FF] border border-slate-100 space-y-1.5 text-xs">
+                              <div className="flex justify-between gap-2">
+                                <span className="text-[#525866]">Kode Transaksi</span>
+                                <span className="font-telemetry font-bold text-[#1E2030]">{payment?.transaction_code}</span>
+                              </div>
+                              <div className="flex justify-between gap-2">
+                                <span className="text-[#525866]">Paket Tryout</span>
+                                <span className="font-bold text-[#1E2030] text-right">{batch?.name} · {batch?.exam_date}</span>
+                              </div>
+                              <div className="flex justify-between gap-2">
+                                <span className="text-[#525866]">Jadwal Sesi</span>
+                                <span className="font-telemetry text-[#1E2030]">{formatTimeShort(batch?.start_time)}–{formatTimeShort(batch?.end_time)} WIB</span>
+                              </div>
+                            </div>
+
+                            <div className="p-4 rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE]">
+                              <p className="text-[11px] font-semibold text-[#1E40AF]">
+                                Total Transfer (termasuk kode unik +{payment?.unique_code})
+                              </p>
+                              <div className="flex flex-wrap items-center justify-between gap-2 mt-1">
+                                <span className="text-2xl font-extrabold text-[#1D4ED8] font-telemetry">
+                                  {formatRupiah(payment?.total_amount)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyNominal(payment?.total_amount)}
+                                  className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-lg bg-white border border-[#93C5FD] text-xs font-bold text-[#1D4ED8] hover:bg-[#DBEAFE]"
+                                >
+                                  {copiedNominal ? (
+                                    <><Check className="w-3.5 h-3.5 text-[#15803D]" aria-hidden="true" /> Tersalin</>
+                                  ) : (
+                                    <><Copy className="w-3.5 h-3.5" aria-hidden="true" /> Salin Nominal</>
+                                  )}
+                                </button>
+                              </div>
+                            </div>
+
+                            {proofUploaded ? (
+                              <div className="p-4 rounded-2xl bg-[#ECFDF5] border border-[#A7F3D0] text-[#15803D] text-xs sm:text-sm">
+                                <strong>Bukti transfer berhasil diunggah.</strong> Status transaksi Anda kini menunggu verifikasi admin.
+                              </div>
+                            ) : (
+                              <div className="space-y-2.5">
+                                <label htmlFor="landing-payer-notes" className="block text-xs font-semibold text-[#1E2030]">
+                                  Catatan Pengirim / Nama E-Wallet (Opsional)
+                                </label>
+                                <input
+                                  id="landing-payer-notes"
+                                  type="text"
+                                  value={payerNotes}
+                                  onChange={(e) => setPayerNotes(e.target.value)}
+                                  placeholder="Misal: Transfer dari BCA / DANA"
+                                  className="w-full min-h-[42px] px-3.5 rounded-xl border border-slate-200 text-xs"
+                                />
+                                <div className="flex flex-wrap gap-2">
+                                  {waPhone && (
+                                    <a
+                                      href={`https://wa.me/${waPhone}?text=${waText}`}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-full bg-[#15803D] text-white text-xs font-bold hover:opacity-95"
+                                    >
+                                      <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                                      <span>Konfirmasi WhatsApp</span>
+                                    </a>
+                                  )}
+                                  <label className="cursor-pointer inline-flex items-center justify-center gap-1.5 min-h-[44px] px-5 rounded-full bg-[#2563EB] text-white text-xs font-bold hover:bg-[#1D4ED8]">
+                                    <Upload className="w-4 h-4" aria-hidden="true" />
+                                    <span>{uploadingProof ? 'Mengunggah...' : 'Unggah Bukti Transfer'}</span>
+                                    <input
+                                      type="file"
+                                      accept="image/*"
+                                      className="hidden"
+                                      onChange={(e) => handleUploadProof(e.target.files?.[0])}
+                                    />
+                                  </label>
+                                </div>
+                              </div>
+                            )}
+
+                            <div className="pt-2 flex flex-wrap gap-2.5 text-xs">
+                              <Link
+                                to="/dashboard/payments"
+                                className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-full bg-[#1E2030] text-white font-bold"
+                              >
+                                Cek Pembayaran Saya
+                              </Link>
+                              <Link
+                                to="/dashboard"
+                                className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-full border border-slate-200 text-[#1E2030] font-bold"
+                              >
+                                Buka Dashboard
+                              </Link>
+                            </div>
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })() : !user && openBatches.length > 0 ? (
+                <form
+                  onSubmit={handleBookingSubmit}
+                  className="rounded-3xl bg-white border border-slate-200 shadow-[0_24px_60px_-20px_rgba(30,64,175,0.14)] p-6 sm:p-8 space-y-5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
+                    <div>
+                      <h3 className="text-lg font-extrabold text-[#1E2030]">Formulir Daftar & Booking Tryout</h3>
+                      <p className="text-xs text-[#525866] mt-0.5">
+                        Sudah punya akun? <Link to="/login" className="text-[#2563EB] font-bold hover:underline">Masuk di sini</Link>
+                      </p>
+                    </div>
+                    <span className="px-3 py-1 rounded-full bg-[#EFF6FF] text-[#1D4ED8] text-xs font-bold font-telemetry">
+                      {isBookingBatchFree ? 'GRATIS' : bookingFinalPrice > 0 ? formatRupiah(bookingFinalPrice) : 'Cek Batch'}
+                    </span>
+                  </div>
+
+                  {bookingError && (
+                    <div className="p-3 rounded-xl bg-[#FEE2E2] text-[#B91C1C] text-xs font-medium">{bookingError}</div>
+                  )}
+
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div className="sm:col-span-2">
+                      <label htmlFor="booking-batch" className="block text-xs font-bold text-[#1E2030] mb-1.5">
+                        Pilih Jadwal Batch Tryout
+                      </label>
+                      <CustomSelect
+                        id="booking-batch"
+                        ariaLabel="Pilih Jadwal Batch Tryout"
+                        value={selectedBookingBatch?.id || ''}
+                        onChange={(val) => {
+                          setSelectedBatchId(val);
+                          setVoucherPreview(null);
+                          setVoucherErr('');
+                        }}
+                        options={openBatches.map((b) => {
+                          const rem = Math.max(0, b.max_participants - b.registered_count);
+                          const free = Boolean(b.is_free || b.period?.is_free);
+                          const bp = b.price ?? b.period?.price ?? price;
+                          return {
+                            value: b.id,
+                            label: `${b.name} · ${b.exam_date} (${formatTimeShort(b.start_time)} WIB)`,
+                            sublabel: `Sisa ${rem} kursi · ${free ? 'GRATIS' : bp ? formatRupiah(bp) : 'Reguler'}`,
+                          };
+                        })}
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="booking-formation" className="block text-xs font-bold text-[#1E2030] mb-1.5">
+                        Jalur Formasi
+                      </label>
+                      <CustomSelect
+                        id="booking-formation"
+                        ariaLabel="Pilih Jalur Formasi"
+                        value={bookingFormation}
+                        onChange={setBookingFormation}
+                        options={[
+                          { value: 'UMUM', label: 'Umum (PG 65 / 80 / 166)' },
+                          { value: 'CUMLAUDE', label: 'Cumlaude / Diaspora (TIU 85)' },
+                          { value: 'DISABILITAS_PAPUA', label: 'Disabilitas / Putra Papua (TIU 60)' },
+                        ]}
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="booking-voucher" className="block text-xs font-bold text-[#1E2030] mb-1.5">
+                        Kode Voucher (Opsional)
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          id="booking-voucher"
+                          type="text"
+                          value={bookingVoucher}
+                          onChange={(e) => {
+                            setBookingVoucher(e.target.value.toUpperCase());
+                            setVoucherPreview(null);
+                            setVoucherErr('');
+                          }}
+                          placeholder="Kode voucher"
+                          className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl border border-slate-200 text-xs font-telemetry uppercase"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleCheckVoucher}
+                          disabled={checkingVoucher || !bookingVoucher.trim()}
+                          className="inline-flex items-center justify-center gap-1 min-h-[44px] px-3.5 rounded-xl bg-[#EFF6FF] text-[#1D4ED8] text-xs font-bold hover:bg-[#DBEAFE] disabled:opacity-50"
+                        >
+                          <Tag className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>{checkingVoucher ? 'Cek...' : 'Cek'}</span>
+                        </button>
+                      </div>
+                      {voucherErr && <p className="text-[11px] text-[#B91C1C] mt-1">{voucherErr}</p>}
+                      {voucherPreview && (
+                        <p className="text-[11px] text-[#15803D] font-semibold mt-1">
+                          Potongan aktif: total menjadi {formatRupiah(voucherPreview.final_amount)}
+                        </p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label htmlFor="booking-name" className="block text-xs font-bold text-[#1E2030] mb-1.5">
+                        Nama Lengkap
+                      </label>
+                      <input
+                        id="booking-name"
+                        type="text"
+                        value={bookingForm.full_name}
+                        onChange={(e) => setBookingForm((f) => ({ ...f, full_name: e.target.value }))}
+                        placeholder="Nama lengkap Anda"
+                        className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 text-xs sm:text-sm"
+                        required
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="booking-email" className="block text-xs font-bold text-[#1E2030] mb-1.5">
+                        Email Aktif
+                      </label>
+                      <input
+                        id="booking-email"
+                        type="email"
+                        value={bookingForm.email}
+                        onChange={(e) => setBookingForm((f) => ({ ...f, email: e.target.value }))}
+                        placeholder="email@domain.com"
+                        className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 text-xs sm:text-sm"
+                        required
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="booking-wa" className="block text-xs font-bold text-[#1E2030] mb-1.5">
+                        Nomor WhatsApp
+                      </label>
+                      <input
+                        id="booking-wa"
+                        type="tel"
+                        value={bookingForm.whatsapp}
+                        onChange={(e) => setBookingForm((f) => ({ ...f, whatsapp: e.target.value }))}
+                        placeholder="08xxxxxxxxxx"
+                        className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-telemetry"
+                        required
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="booking-password" className="block text-xs font-bold text-[#1E2030] mb-1.5">
+                        Password Akun
+                      </label>
+                      <input
+                        id="booking-password"
+                        type="password"
+                        value={bookingForm.password}
+                        onChange={(e) => setBookingForm((f) => ({ ...f, password: e.target.value }))}
+                        placeholder="Minimal 8 karakter"
+                        className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 text-xs sm:text-sm"
+                        required
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label htmlFor="booking-confirm-password" className="block text-xs font-bold text-[#1E2030] mb-1.5">
+                        Konfirmasi Password
+                      </label>
+                      <input
+                        id="booking-confirm-password"
+                        type="password"
+                        value={bookingForm.confirm_password}
+                        onChange={(e) => setBookingForm((f) => ({ ...f, confirm_password: e.target.value }))}
+                        placeholder="Ulangi password Anda"
+                        className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 text-xs sm:text-sm"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={bookingSubmitting}
+                    className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-6 rounded-full bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] text-white text-sm font-bold shadow-[0_12px_26px_-6px_rgba(37,99,235,0.42)] hover:opacity-95 disabled:opacity-60 transition-opacity"
+                  >
+                    {bookingSubmitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                    <span>
+                      {bookingSubmitting
+                        ? 'Memproses Pendaftaran...'
+                        : isBookingBatchFree || bookingFinalPrice === 0
+                          ? 'Daftar & Aktifkan Batch Gratis'
+                          : 'Daftar & Munculkan QRIS Pembayaran'}
+                    </span>
+                  </button>
+                </form>
+              ) : (
+                <div className="rounded-3xl bg-white border border-slate-200 shadow-[0_24px_60px_-20px_rgba(30,64,175,0.14)] p-6 sm:p-8 space-y-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-[#2563EB]">
+                      Akses Tryout & Drilling Bintang CASN
+                    </span>
+                    <QrCode className="w-5 h-5 text-[#2563EB]" aria-hidden="true" />
+                  </div>
+                  <p className="text-sm text-[#525866] leading-relaxed">
+                    {user
+                      ? 'Akun Anda sudah masuk. Pilih jadwal batch atau kelola pembayaran langsung dari dashboard peserta.'
+                      : 'Saat ini belum ada jadwal batch terbuka. Anda dapat membuat akun terlebih dahulu untuk mencoba fitur Drilling Mandiri.'}
+                  </p>
+                  <ul className="space-y-2.5 text-xs sm:text-sm text-[#1E2030]">
+                    <li className="flex items-center gap-2.5">
+                      <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0" aria-hidden="true" />
+                      <span>110 Soal CAT Serentak (TWK, TIU, TKP) + Timer Server</span>
+                    </li>
+                    <li className="flex items-center gap-2.5">
+                      <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0" aria-hidden="true" />
+                      <span>Pembahasan Soal, Analitik Waktu & Filter Jawaban Salah</span>
+                    </li>
+                    <li className="flex items-center gap-2.5">
+                      <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0" aria-hidden="true" />
+                      <span>Sertifikat Ringkasan Skor PDF dengan Verifikasi QR</span>
+                    </li>
+                  </ul>
+                  <Link
+                    to={user ? (isAdmin ? '/admin/batches' : '/dashboard/batches') : '/register'}
+                    className="w-full inline-flex justify-center items-center min-h-[46px] px-6 rounded-full bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] text-white text-sm font-bold hover:opacity-95 transition-opacity"
+                  >
+                    {user ? 'Buka Jadwal Batch di Dashboard' : 'Buat Akun Peserta'}
+                  </Link>
+                </div>
+              )}
+            </div>
           </div>
+        </div>
         </section>
 
         {/* Section 8: FAQ Pejuang CPNS */}
@@ -1490,12 +2125,12 @@ export default function LandingPage() {
               >
                 Masuk Akun
               </Link>
-              <Link
-                to="/register"
+              <a
+                href="#form-booking"
                 className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-full bg-[#2563EB] text-white font-bold hover:bg-[#1D4ED8]"
               >
                 Daftar Peserta
-              </Link>
+              </a>
             </div>
             <p className="leading-relaxed">
               Catatan: Seluruh hasil tryout dan sertifikat digital Bintang CASN merupakan sarana evaluasi belajar mandiri dan bukan penentu kelulusan resmi instansi pemerintah.
