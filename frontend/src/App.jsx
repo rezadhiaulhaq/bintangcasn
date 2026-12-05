@@ -1,8 +1,54 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Component, Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import LandingPage from './pages/LandingPage';
 import { LoginPage, RegisterPage, VerifyEmailPage, ForgotPasswordPage, ResetPasswordPage } from './pages/AuthPages';
+
+class AppErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error) {
+    console.error('AppErrorBoundary caught error:', error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-[#F4F8FF] flex items-center justify-center p-4 text-[#1E2030]">
+          <div className="max-w-md w-full bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 text-center space-y-4 shadow-sm">
+            <h1 className="text-lg font-extrabold">Terjadi Gangguan Tampilan</h1>
+            <p className="text-xs sm:text-sm text-[#525866]">
+              Halaman mengalami kendala saat dimuat. Silakan muat ulang halaman untuk melanjutkan.
+            </p>
+            <div className="flex flex-wrap justify-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="min-h-[42px] px-5 rounded-full bg-[#2563EB] text-white text-xs font-bold hover:bg-[#1D4ED8]"
+              >
+                Muat Ulang Halaman
+              </button>
+              <a
+                href="/login"
+                className="min-h-[42px] px-5 rounded-full border border-slate-200 bg-white text-[#1E2030] text-xs font-bold inline-flex items-center"
+              >
+                Ke Halaman Login
+              </a>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 const ParticipantOverview = lazy(() => import('./pages/participant/ParticipantOverview'));
 const BatchSchedulePage = lazy(() => import('./pages/participant/BatchSchedulePage'));
@@ -48,9 +94,10 @@ function ProtectedRoute({ children, adminOnly = false, allowWhenPendingLocked = 
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-slate-600">Memuat halaman...</div>}>
+    <AppErrorBoundary>
+      <AuthProvider>
+        <BrowserRouter>
+          <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-slate-600">Memuat halaman...</div>}>
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/login" element={<LoginPage />} />
@@ -93,7 +140,8 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         </Suspense>
-      </BrowserRouter>
-    </AuthProvider>
+        </BrowserRouter>
+      </AuthProvider>
+    </AppErrorBoundary>
   );
 }

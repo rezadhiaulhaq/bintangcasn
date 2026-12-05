@@ -6,6 +6,7 @@ import {
 import DashboardLayout from '../../layouts/DashboardLayout';
 import Badge from '../../components/Badge';
 import Pagination from '../../components/Pagination';
+import QrisDownloadButton from '../../components/QrisDownloadButton';
 import api, { BASE_ORIGIN } from '../../services/api';
 import { getSocket } from '../../services/socket';
 import { useAuth } from '../../contexts/AuthContext';
@@ -337,11 +338,18 @@ export default function ParticipantPaymentsPage() {
                     <p className="text-xs text-[#525866]">{qrisInfo.qris_merchant_name || 'Bintang CASN'}</p>
                   </div>
                   {qrisInfo.qris_image_url ? (
-                    <img
-                      src={`${BASE_ORIGIN}${qrisInfo.qris_image_url}`}
-                      alt="QRIS Resmi"
-                      className="w-48 h-48 object-contain mx-auto rounded-xl border border-slate-200 bg-white p-1.5"
-                    />
+                    <>
+                      <img
+                        src={qrisInfo.qris_image_url.startsWith('http') ? qrisInfo.qris_image_url : `${BASE_ORIGIN}${qrisInfo.qris_image_url}`}
+                        alt="QRIS Resmi"
+                        className="w-48 h-48 object-contain mx-auto rounded-xl border border-slate-200 bg-white p-1.5"
+                      />
+                      <QrisDownloadButton
+                        imageUrl={qrisInfo.qris_image_url}
+                        transactionCode={p.transaction_code}
+                        className="max-w-[192px] mx-auto"
+                      />
+                    </>
                   ) : (
                     <div className="w-48 h-48 mx-auto rounded-xl border-2 border-dashed border-slate-300 flex items-center justify-center text-slate-400 text-xs p-4">
                       QRIS belum diunggah oleh Admin

@@ -13,6 +13,7 @@ import { formatRupiah, formatTimeShort, formatSeconds } from '../utils/formatter
 import CustomSelect, { buildBatchSelectOption } from '../components/CustomSelect';
 import PublicNavbar from '../components/PublicNavbar';
 import BrandLogo from '../components/BrandLogo';
+import QrisDownloadButton from '../components/QrisDownloadButton';
 
 const loginSchema = z.object({
   email: z.string().email('Email tidak valid'),
@@ -293,10 +294,10 @@ export function RegisterPage() {
     const leftSec = expMs > nowMs ? Math.floor((expMs - nowMs) / 1000) : 0;
 
     return (
-      <div className="min-h-screen bg-[#F4F8FF] flex flex-col text-[#1E2030]">
+      <div className="min-h-screen bg-[#F4F8FF] flex flex-col text-[#1E2030] overflow-x-hidden">
         <PublicNavbar />
-        <div className="flex-1 flex items-center justify-center p-4 py-10">
-          <div className="w-full max-w-3xl bg-white rounded-3xl shadow-[0_24px_60px_-20px_rgba(30,64,175,0.14)] border border-slate-200/80 p-6 sm:p-8 space-y-6">
+        <div className="flex-1 flex items-center justify-center px-3 py-6 sm:p-4 sm:py-10">
+          <div className="w-full max-w-3xl min-w-0 bg-white rounded-2xl sm:rounded-3xl shadow-[0_24px_60px_-20px_rgba(30,64,175,0.14)] border border-slate-200/80 p-4 sm:p-8 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
             <Link to="/" className="inline-flex items-center" aria-label="Beranda Bintang CASN">
               <BrandLogo size="md" />
@@ -335,17 +336,24 @@ export function RegisterPage() {
               )}
 
               <div className="grid md:grid-cols-5 gap-6 items-start">
-                <div className="md:col-span-2 bg-slate-50 p-5 rounded-2xl border border-slate-200 text-center space-y-3">
+                <div className="md:col-span-2 min-w-0 bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-200 text-center space-y-3">
                   <div className="flex items-center justify-center gap-1.5 font-bold text-slate-900 text-sm">
                     <QrCode className="w-4 h-4 text-blue-600" /> QRIS Resmi
                   </div>
                   <p className="text-xs text-slate-500">{activeQris.qris_merchant_name || 'Bintang CASN'}</p>
                   {activeQris.qris_image_url ? (
-                    <img
-                      src={`${BASE_ORIGIN}${activeQris.qris_image_url}`}
-                      alt="QRIS Pembayaran"
-                      className="w-56 h-56 object-contain mx-auto rounded-xl border border-slate-200 bg-white p-2"
-                    />
+                    <>
+                      <img
+                        src={activeQris.qris_image_url.startsWith('http') ? activeQris.qris_image_url : `${BASE_ORIGIN}${activeQris.qris_image_url}`}
+                        alt="QRIS Pembayaran"
+                        className="w-56 h-56 object-contain mx-auto rounded-xl border border-slate-200 bg-white p-2"
+                      />
+                      <QrisDownloadButton
+                        imageUrl={activeQris.qris_image_url}
+                        transactionCode={payment?.transaction_code}
+                        className="max-w-[224px] mx-auto"
+                      />
+                    </>
                   ) : (
                     <div className="w-56 h-56 mx-auto rounded-xl border-2 border-dashed border-slate-300 flex items-center justify-center text-xs text-slate-400 p-4">
                       QRIS belum diunggah Admin
@@ -356,7 +364,7 @@ export function RegisterPage() {
                   </p>
                 </div>
 
-                <div className="md:col-span-3 space-y-4">
+                <div className="md:col-span-3 min-w-0 space-y-4">
                   <div className="p-4 rounded-xl border border-slate-200 space-y-2 text-sm">
                     <div className="flex justify-between">
                       <span className="text-slate-500">Kode Transaksi</span>
@@ -429,10 +437,10 @@ export function RegisterPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F4F8FF] flex flex-col text-[#1E2030]">
+    <div className="min-h-screen bg-[#F4F8FF] flex flex-col text-[#1E2030] overflow-x-hidden">
       <PublicNavbar />
-      <div className="flex-1 flex items-center justify-center p-4 py-8 sm:py-10">
-        <div className="w-full max-w-4xl bg-white rounded-3xl shadow-[0_24px_60px_-20px_rgba(30,64,175,0.14)] border border-slate-200/80 p-6 sm:p-8">
+      <div className="flex-1 flex items-center justify-center px-3 py-6 sm:p-4 sm:py-10">
+        <div className="w-full max-w-4xl min-w-0 bg-white rounded-2xl sm:rounded-3xl shadow-[0_24px_60px_-20px_rgba(30,64,175,0.14)] border border-slate-200/80 p-4 sm:p-8">
         <div className="mb-6 pb-5 border-b border-slate-100">
           <Link to="/" className="inline-flex items-center mb-2" aria-label="Beranda Bintang CASN">
             <BrandLogo size="md" />
@@ -456,9 +464,9 @@ export function RegisterPage() {
                 trackRegisterEvent({ viewed_form: true, started_form: true });
               }
             }}
-            className="grid md:grid-cols-2 gap-6 items-start"
+            className="grid md:grid-cols-2 gap-5 sm:gap-6 items-start"
           >
-            <div className="space-y-3.5">
+            <div className="space-y-3.5 min-w-0">
               <h2 className="text-xs font-extrabold text-[#2563EB] uppercase tracking-wider">1. Data Peserta</h2>
               <div>
                 <label htmlFor="reg-fullname" className="block text-xs font-bold text-[#1E2030] mb-1.5">Nama Lengkap</label>
@@ -487,33 +495,39 @@ export function RegisterPage() {
               </div>
             </div>
 
-            <div className="space-y-4 bg-[#F4F8FF] p-5 rounded-2xl border border-[#DBEAFE]">
+            <div className="min-w-0 w-full space-y-4 bg-[#F4F8FF] p-3.5 sm:p-5 rounded-2xl border border-[#DBEAFE]">
                 <h2 className="text-xs font-extrabold text-[#2563EB] uppercase tracking-wider">2. Pilih Paket Tryout</h2>
 
                 <div className="space-y-1.5">
                   <span className="block text-xs font-bold text-[#1E2030]">Pilih Paket</span>
-                  <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-white border border-slate-200">
+                  <div className="grid grid-cols-2 gap-1.5 sm:gap-2 p-1 rounded-xl bg-white border border-slate-200">
                     <button
                       type="button"
                       onClick={() => setSelectedPlan('REGULER')}
-                      className={`min-h-[40px] px-2.5 rounded-lg text-[11px] sm:text-xs font-bold transition-colors ${
+                      className={`min-h-[48px] py-2 px-2 sm:px-3 rounded-lg flex flex-col items-center justify-center text-center transition-colors ${
                         selectedPlan === 'REGULER'
                           ? 'bg-[#2563EB] text-white shadow-xs'
                           : 'text-[#525866] hover:text-[#1E2030]'
                       }`}
                     >
-                      Reguler ({formatRupiah(defaultPrice)})
+                      <span className="text-[11px] sm:text-xs font-bold leading-tight">Reguler</span>
+                      <span className={`text-[11px] font-telemetry font-bold mt-0.5 whitespace-nowrap ${selectedPlan === 'REGULER' ? 'text-blue-100' : 'text-[#1D4ED8]'}`}>
+                        {formatRupiah(defaultPrice)}
+                      </span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setSelectedPlan('MODUL_SERTIFIKAT')}
-                      className={`min-h-[40px] px-2.5 rounded-lg text-[11px] sm:text-xs font-bold transition-colors ${
+                      className={`min-h-[48px] py-2 px-2 sm:px-3 rounded-lg flex flex-col items-center justify-center text-center transition-colors ${
                         selectedPlan === 'MODUL_SERTIFIKAT'
                           ? 'bg-[#2563EB] text-white shadow-xs'
                           : 'text-[#525866] hover:text-[#1E2030]'
                       }`}
                     >
-                      Modul & Sertifikat (Rp 30.000)
+                      <span className="text-[11px] sm:text-xs font-bold leading-tight">Modul &amp; Sertifikat</span>
+                      <span className={`text-[11px] font-telemetry font-bold mt-0.5 whitespace-nowrap ${selectedPlan === 'MODUL_SERTIFIKAT' ? 'text-blue-100' : 'text-[#1D4ED8]'}`}>
+                        Rp 30.000
+                      </span>
                     </button>
                   </div>
                 </div>
@@ -597,13 +611,13 @@ export function RegisterPage() {
                           setVoucherErr('');
                         }}
                         placeholder="Kode voucher"
-                        className="flex-1 min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-white text-sm font-telemetry uppercase focus:border-[#2563EB] outline-none"
+                        className="flex-1 min-w-0 w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-white text-sm font-telemetry uppercase focus:border-[#2563EB] outline-none"
                       />
                       <button
                         type="button"
                         onClick={handleCheckVoucher}
                         disabled={!selectedBatchId || !voucherCode.trim()}
-                        className="min-h-[44px] px-4 rounded-xl bg-[#1E2030] text-white text-xs font-bold hover:bg-slate-800 disabled:opacity-50"
+                        className="shrink-0 min-h-[44px] px-4 rounded-xl bg-[#1E2030] text-white text-xs font-bold hover:bg-slate-800 disabled:opacity-50"
                       >
                         Cek
                       </button>
@@ -618,25 +632,25 @@ export function RegisterPage() {
                 )}
 
                 <div className="p-3.5 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] text-xs space-y-1">
-                  <div className="flex justify-between text-[#525866]">
+                  <div className="flex justify-between gap-2 text-[#525866]">
                     <span>Paket Dipilih:</span>
-                    <span className="font-bold text-[#1E2030]">
+                    <span className="font-bold text-[#1E2030] text-right">
                       {selectedPlan === 'MODUL_SERTIFIKAT' ? 'Tryout + Modul & Sertifikat' : 'Tryout Reguler'}
                     </span>
                   </div>
-                  <div className="flex justify-between text-[#525866]">
+                  <div className="flex justify-between gap-2 text-[#525866]">
                     <span>Harga Paket Tryout:</span>
-                    <span className="font-bold text-[#1E2030] font-telemetry">{formatRupiah(planPrice)}</span>
+                    <span className="font-bold text-[#1E2030] font-telemetry text-right">{formatRupiah(planPrice)}</span>
                   </div>
                   {voucherPreview && (
-                    <div className="flex justify-between text-[#15803D]">
+                    <div className="flex justify-between gap-2 text-[#15803D]">
                       <span>Diskon Voucher:</span>
-                      <span className="font-bold font-telemetry">- {formatRupiah(voucherPreview.discount_amount)}</span>
+                      <span className="font-bold font-telemetry text-right">- {formatRupiah(voucherPreview.discount_amount)}</span>
                     </div>
                   )}
-                  <div className="flex justify-between font-extrabold text-[#1D4ED8] pt-1.5 border-t border-[#BFDBFE] text-sm">
+                  <div className="flex justify-between gap-2 font-extrabold text-[#1D4ED8] pt-1.5 border-t border-[#BFDBFE] text-sm">
                     <span>Estimasi Bayar:</span>
-                    <span className="font-telemetry">{finalBasePrice === 0 ? 'Rp 0 (Gratis)' : `${formatRupiah(finalBasePrice)} + kode unik`}</span>
+                    <span className="font-telemetry text-right">{finalBasePrice === 0 ? 'Rp 0 (Gratis)' : `${formatRupiah(finalBasePrice)} + kode unik`}</span>
                   </div>
                 </div>
 

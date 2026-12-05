@@ -14,6 +14,7 @@ import { useAuth } from '../contexts/AuthContext';
 import CustomSelect, { buildBatchSelectOption } from '../components/CustomSelect';
 import PublicNavbar from '../components/PublicNavbar';
 import BrandLogo from '../components/BrandLogo';
+import QrisDownloadButton from '../components/QrisDownloadButton';
 
 const SKD_PREVIEW_ITEMS = [
   {
@@ -1955,13 +1956,20 @@ export default function LandingPage() {
                               {activeQris.qris_merchant_name || 'Bintang CASN'}
                             </p>
                             {activeQris.qris_image_url ? (
-                              <img
-                                src={`${BASE_ORIGIN}${activeQris.qris_image_url}`}
-                                alt="QRIS Pembayaran Bintang CASN"
-                                width={200}
-                                height={200}
-                                className="w-44 h-44 object-contain mx-auto rounded-xl border border-slate-200 bg-white p-2"
-                              />
+                              <>
+                                <img
+                                  src={activeQris.qris_image_url.startsWith('http') ? activeQris.qris_image_url : `${BASE_ORIGIN}${activeQris.qris_image_url}`}
+                                  alt="QRIS Pembayaran Bintang CASN"
+                                  width={200}
+                                  height={200}
+                                  className="w-44 h-44 object-contain mx-auto rounded-xl border border-slate-200 bg-white p-2"
+                                />
+                                <QrisDownloadButton
+                                  imageUrl={activeQris.qris_image_url}
+                                  transactionCode={payment?.transaction_code}
+                                  className="max-w-[176px] mx-auto"
+                                />
+                              </>
                             ) : (
                               <div className="w-44 h-44 mx-auto rounded-xl border-2 border-dashed border-slate-300 bg-white flex items-center justify-center text-xs text-[#525866] p-3">
                                 QRIS belum diunggah Admin
@@ -2065,7 +2073,7 @@ export default function LandingPage() {
               })() : !user && openBatches.length > 0 ? (
                 <form
                   onSubmit={handleBookingSubmit}
-                  className="rounded-3xl bg-white border border-slate-200 shadow-[0_24px_60px_-20px_rgba(30,64,175,0.14)] p-6 sm:p-8 space-y-5"
+                  className="min-w-0 rounded-2xl sm:rounded-3xl bg-white border border-slate-200 shadow-[0_24px_60px_-20px_rgba(30,64,175,0.14)] p-4 sm:p-8 space-y-5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
                     <div>
@@ -2083,28 +2091,34 @@ export default function LandingPage() {
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#F4F8FF] border border-slate-200/80">
+                  <div className="grid grid-cols-2 gap-1.5 sm:gap-2 p-1 rounded-xl bg-[#F4F8FF] border border-slate-200/80">
                     <button
                       type="button"
                       onClick={() => setSelectedPlan('REGULER')}
-                      className={`min-h-[40px] px-3 rounded-lg text-xs font-bold transition-colors ${
+                      className={`min-h-[48px] py-2 px-2 sm:px-3 rounded-lg flex flex-col items-center justify-center text-center transition-colors ${
                         selectedPlan === 'REGULER'
                           ? 'bg-[#2563EB] text-white shadow-xs'
                           : 'text-[#525866] hover:text-[#1E2030]'
                       }`}
                     >
-                      Paket Reguler ({price ? formatRupiah(price) : 'Reguler'})
+                      <span className="text-[11px] sm:text-xs font-bold leading-tight">Paket Reguler</span>
+                      <span className={`text-[11px] font-telemetry font-bold mt-0.5 whitespace-nowrap ${selectedPlan === 'REGULER' ? 'text-blue-100' : 'text-[#1D4ED8]'}`}>
+                        {price ? formatRupiah(price) : 'Reguler'}
+                      </span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setSelectedPlan('MODUL_SERTIFIKAT')}
-                      className={`min-h-[40px] px-3 rounded-lg text-xs font-bold transition-colors ${
+                      className={`min-h-[48px] py-2 px-2 sm:px-3 rounded-lg flex flex-col items-center justify-center text-center transition-colors ${
                         selectedPlan === 'MODUL_SERTIFIKAT'
                           ? 'bg-[#2563EB] text-white shadow-xs'
                           : 'text-[#525866] hover:text-[#1E2030]'
                       }`}
                     >
-                      Modul & Sertifikat (Rp 30.000)
+                      <span className="text-[11px] sm:text-xs font-bold leading-tight">Modul &amp; Sertifikat</span>
+                      <span className={`text-[11px] font-telemetry font-bold mt-0.5 whitespace-nowrap ${selectedPlan === 'MODUL_SERTIFIKAT' ? 'text-blue-100' : 'text-[#1D4ED8]'}`}>
+                        Rp 30.000
+                      </span>
                     </button>
                   </div>
 
@@ -2113,7 +2127,7 @@ export default function LandingPage() {
                   )}
 
                   <div className="grid sm:grid-cols-2 gap-4">
-                    <div className="sm:col-span-2">
+                    <div className="sm:col-span-2 min-w-0">
                       <label htmlFor="booking-batch" className="block text-xs font-bold text-[#1E2030] mb-1.5">
                         Pilih Jadwal Batch Tryout
                       </label>
@@ -2130,7 +2144,7 @@ export default function LandingPage() {
                       />
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                       <label htmlFor="booking-formation" className="block text-xs font-bold text-[#1E2030] mb-1.5">
                         Jalur Formasi
                       </label>
@@ -2147,7 +2161,7 @@ export default function LandingPage() {
                       />
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                       <label htmlFor="booking-voucher" className="block text-xs font-bold text-[#1E2030] mb-1.5">
                         Kode Voucher (Opsional)
                       </label>
@@ -2168,7 +2182,7 @@ export default function LandingPage() {
                           type="button"
                           onClick={handleCheckVoucher}
                           disabled={checkingVoucher || !bookingVoucher.trim()}
-                          className="inline-flex items-center justify-center gap-1 min-h-[44px] px-3.5 rounded-xl bg-[#EFF6FF] text-[#1D4ED8] text-xs font-bold hover:bg-[#DBEAFE] disabled:opacity-50"
+                          className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[44px] px-3.5 rounded-xl bg-[#EFF6FF] text-[#1D4ED8] text-xs font-bold hover:bg-[#DBEAFE] disabled:opacity-50"
                         >
                           <Tag className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>{checkingVoucher ? 'Cek...' : 'Cek'}</span>

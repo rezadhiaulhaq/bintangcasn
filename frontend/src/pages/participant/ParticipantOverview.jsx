@@ -19,10 +19,11 @@ import {
 import DashboardLayout from '../../layouts/DashboardLayout';
 import Pagination from '../../components/Pagination';
 import ExamEntryModal from '../../components/ExamEntryModal';
+import QrisDownloadButton from '../../components/QrisDownloadButton';
 import api, { BASE_ORIGIN } from '../../services/api';
 import { getSocket } from '../../services/socket';
 import { useAuth } from '../../contexts/AuthContext';
-import { formatRupiah, formatTimeShort, formatCountdown } from '../../utils/formatters';
+import { formatRupiah, formatTimeShort, formatCountdown, formatSeconds } from '../../utils/formatters';
 import { participantNav } from './participantNav';
 
 function getRegStatusMeta(status) {
@@ -185,6 +186,7 @@ export default function ParticipantOverview() {
 
   if (isPaymentLockedView) {
     const hasWaitingVerify = pendingLockedRegs.some((r) => r.status === 'WAITING_VERIFICATION');
+    const hasReservedUnpaid = pendingLockedRegs.some((r) => r.status === 'RESERVED');
     const lockedNavItems = [participantNav[0]];
 
     return (
@@ -203,21 +205,27 @@ export default function ParticipantOverview() {
           )}
 
           <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#EFF6FF] border border-[#DBEAFE] text-[#1D4ED8] text-xs font-bold">
+            <div className={`inline-flex items-center gap-2 px-3 py-1 rounded-full border text-xs font-bold ${
+              hasReservedUnpaid
+                ? 'bg-[#FEF9C3] border-[#FDE047] text-[#854D0E]'
+                : 'bg-[#EFF6FF] border-[#DBEAFE] text-[#1D4ED8]'
+            }`}>
               <ShieldCheck className="w-4 h-4" aria-hidden="true" />
               <span>
-                {hasWaitingVerify
-                  ? 'Pembayaran Sedang Diproses · Pengecekan Admin'
-                  : 'Menunggu Pembayaran & Konfirmasi'}
+                {hasReservedUnpaid
+                  ? 'Silahkan Upload Bukti Pembayaran'
+                  : hasWaitingVerify
+                    ? 'Pembayaran Sedang Diproses · Pengecekan Admin'
+                    : 'Menunggu Pembayaran & Konfirmasi'}
               </span>
             </div>
             <h2 className="text-lg sm:text-xl font-extrabold text-[#1E2030] pt-1">
               Halo, {user?.full_name}
             </h2>
             <p className="text-sm text-[#525866] leading-relaxed">
-              {hasWaitingVerify
-                ? 'Bukti pembayaran Anda telah kami terima dan sedang dicek oleh admin. Seluruh menu tryout dan akses ujian akan otomatis terbuka setelah pembayaran dikonfirmasi.'
-                : 'Selesaikan pembayaran sesuai nominal pada kartu batch di bawah ini dan unggah bukti transfer agar pesanan Anda segera diproses admin.'}
+              {hasReservedUnpaid
+                ? 'Silahkan upload bukti pembayaran Anda pada kartu batch di bawah ini (atau download QRIS terlebih dahulu jika belum transfer) agar pesanan Anda segera diproses admin.'
+                : 'Bukti pembayaran Anda telah kami terima dan sedang dicek oleh admin. Seluruh menu tryout dan akses ujian akan otomatis terbuka setelah pembayaran dikonfirmasi.'}
             </p>
           </div>
 
@@ -226,7 +234,8 @@ export default function ParticipantOverview() {
               const isWaiting = r.status === 'WAITING_VERIFICATION';
               const isBundle =
                 r.package_plan === 'MODUL_SERTIFIKAT' || r.payment?.package_plan === 'MODUL_SERTIFIKAT';
-              const expMs = r.payment?.expires_at ? new Date(r.payment.expires_at).getTime() : 0;
+              const parsedExpMs = r.payment?.expires_at ? new Date(r.payment.expires_at).getTime() : 0;
+              const expMs = Number.isFinite(parsedExpMs) ? parsedExpMs : 0;
               const leftSec = !isWaiting && expMs > nowMs ? Math.floor((expMs - nowMs) / 1000) : 0;
 
               return (
@@ -288,15 +297,20 @@ export default function ParticipantOverview() {
                     </div>
                   ) : (
                     r.payment && (
-                      <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() => setPayModalReg(r)}
-                          className="min-h-[42px] px-4 rounded-full bg-[#2563EB] text-white text-xs font-bold hover:bg-[#1D4ED8] inline-flex items-center gap-1.5 transition-colors"
-                        >
-                          <QrCode className="w-4 h-4" aria-hidden="true" />
-                          <span>Bayar QRIS &amp; Unggah Bukti</span>
-                        </button>
+                      <div className="pt-2 border-t border-slate-100 space-y-2.5">
+                        <div className="p-3 rounded-xl bg-[#FEF9C3]/70 border border-[#FDE047] text-xs text-[#854D0E] font-medium">
+                          Silahkan upload bukti pembayaran untuk melanjutkan aktivasi paket tryout Anda.
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => setPayModalReg(r)}
+                            className="min-h-[42px] px-4 rounded-full bg-[#2563EB] text-white text-xs font-bold hover:bg-[#1D4ED8] inline-flex items-center gap-1.5 transition-colors"
+                          >
+                            <QrCode className="w-4 h-4" aria-hidden="true" />
+                            <span>Bayar QRIS &amp; Upload Bukti</span>
+                          </button>
+                        </div>
                       </div>
                     )
                   )}
@@ -330,11 +344,18 @@ export default function ParticipantOverview() {
                 <div className="text-center space-y-2 bg-slate-50 p-4 rounded-xl border border-slate-200">
                   <p className="text-xs font-bold text-[#1E2030]">{qrisInfo.qris_merchant_name || 'Bintang CASN'}</p>
                   {qrisInfo.qris_image_url ? (
-                    <img
-                      src={qrisInfo.qris_image_url.startsWith('http') ? qrisInfo.qris_image_url : `${BASE_ORIGIN}${qrisInfo.qris_image_url}`}
-                      alt="QRIS Pembayaran Bintang CASN"
-                      className="w-52 h-52 object-contain mx-auto rounded-xl border border-slate-200 bg-white p-2"
-                    />
+                    <>
+                      <img
+                        src={qrisInfo.qris_image_url.startsWith('http') ? qrisInfo.qris_image_url : `${BASE_ORIGIN}${qrisInfo.qris_image_url}`}
+                        alt="QRIS Pembayaran Bintang CASN"
+                        className="w-52 h-52 object-contain mx-auto rounded-xl border border-slate-200 bg-white p-2"
+                      />
+                      <QrisDownloadButton
+                        imageUrl={qrisInfo.qris_image_url}
+                        transactionCode={payModalReg.payment.transaction_code}
+                        className="max-w-[208px] mx-auto"
+                      />
+                    </>
                   ) : (
                     <div className="w-52 h-52 mx-auto rounded-xl border-2 border-dashed border-slate-300 flex items-center justify-center text-xs text-slate-400 p-4">
                       QRIS belum diunggah Admin

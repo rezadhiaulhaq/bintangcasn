@@ -77,7 +77,7 @@ export default function CustomSelect({
   }, [open, enabledOptions, value, onChange]);
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className="relative w-full min-w-0">
       <button
         id={id}
         type="button"
@@ -86,7 +86,7 @@ export default function CustomSelect({
         aria-expanded={open}
         aria-label={ariaLabel}
         onClick={() => setOpen((v) => !v)}
-        className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border text-left text-xs sm:text-sm flex items-center justify-between gap-2 transition-colors ${
+        className={`w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl border text-left text-xs sm:text-sm flex items-center justify-between gap-2 transition-colors ${
           open
             ? 'border-[#2563EB] ring-2 ring-[#2563EB]/20 bg-white'
             : 'border-slate-200 bg-white hover:border-[#93C5FD]'
@@ -127,7 +127,7 @@ export default function CustomSelect({
                     onChange(opt.value);
                     setOpen(false);
                   }}
-                  className={`w-full text-left min-h-[42px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 transition-colors ${
+                  className={`w-full min-w-0 text-left min-h-[42px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 transition-colors ${
                     isDisabled
                       ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
                       : isSelected
@@ -135,7 +135,7 @@ export default function CustomSelect({
                         : 'text-[#1E2030] hover:bg-[#F4F8FF]'
                   }`}
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className={`text-xs sm:text-sm font-semibold truncate ${isDisabled ? 'text-slate-400' : ''}`}>
                       {opt.label}
                     </p>
