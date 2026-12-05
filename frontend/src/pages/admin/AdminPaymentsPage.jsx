@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   LayoutDashboard, Users, Calendar, CreditCard, BookOpen,
   Activity, Settings, FileSpreadsheet, Check, X, Download, Upload, Plus, Pencil, Trash2, Eye, Trophy, Shield,
@@ -23,6 +23,7 @@ export default function AdminPaymentsPage() {
   const [meta, setMeta] = useState({ total: 0, totalPages: 1 });
   const [previewPaymentId, setPreviewPaymentId] = useState(null);
   const [verifyModal, setVerifyModal] = useState(null);
+  const [confirmStep, setConfirmStep] = useState(false);
   const [submittingVerify, setSubmittingVerify] = useState(false);
 
   const load = async () => {
@@ -41,26 +42,65 @@ export default function AdminPaymentsPage() {
     }
   };
 
+  const loadRef = useRef(load);
+  loadRef.current = load;
+
   useEffect(() => {
     load();
-    const socket = getSocket();
-    socket.on('payment:new_proof', load);
-    return () => socket.off('payment:new_proof', load);
   }, [filter, search, dateFilter, page]);
 
+  useEffect(() => {
+    const socket = getSocket();
+    const onRealtimePayment = () => loadRef.current();
+    socket.on('payment:new_proof', onRealtimePayment);
+    socket.on('payment:created', onRealtimePayment);
+    socket.on('payment:status_changed', onRealtimePayment);
+    return () => {
+      socket.off('payment:new_proof', onRealtimePayment);
+      socket.off('payment:created', onRealtimePayment);
+      socket.off('payment:status_changed', onRealtimePayment);
+    };
+  }, []);
+
+  const DECISION_META = {
+    APPROVED: { label: 'Setujui / Lunas (ACC)', badge: 'green', defaultNote: 'Mutasi valid sesuai kode unik' },
+    WAITING_VERIFICATION: { label: 'Kembalikan ke Cek Admin', badge: 'blue', defaultNote: 'Dikembalikan ke antrean pengecekan admin' },
+    PENDING: { label: 'Kembalikan ke Menunggu Bayar', badge: 'yellow', defaultNote: 'Dikembalikan ke status menunggu pembayaran' },
+    REJECTED: { label: 'Tolak Pembayaran', badge: 'red', defaultNote: 'Nominal transfer tidak sesuai kode unik' },
+    REFUNDED: { label: 'Refund Dana', badge: 'red', defaultNote: 'Dana dikembalikan (refund) sesuai permintaan' },
+  };
+
+  const PAYMENT_STATUS_TO_DECISION = {
+    PAID: 'APPROVED',
+    WAITING_VERIFICATION: 'WAITING_VERIFICATION',
+    PENDING: 'PENDING',
+    REJECTED: 'REJECTED',
+    REFUNDED: 'REFUNDED',
+  };
+
   const openVerifyModal = (payment, decision) => {
-    const defaultNote =
-      decision === 'APPROVED'
-        ? 'Mutasi valid sesuai kode unik'
-        : decision === 'REFUNDED'
-          ? 'Dana dikembalikan (refund) sesuai permintaan'
-          : 'Nominal transfer tidak sesuai kode unik';
-    setVerifyModal({ payment, decision, notes: defaultNote });
+    const currentDec = PAYMENT_STATUS_TO_DECISION[payment.status];
+    const picked =
+      decision && decision !== currentDec
+        ? decision
+        : payment.status === 'PAID'
+          ? 'WAITING_VERIFICATION'
+          : 'APPROVED';
+    setConfirmStep(false);
+    setVerifyModal({
+      payment,
+      decision: picked,
+      notes: DECISION_META[picked]?.defaultNote || '',
+    });
   };
 
   const submitVerify = async (e) => {
     e.preventDefault();
     if (!verifyModal) return;
+    if (!confirmStep) {
+      setConfirmStep(true);
+      return;
+    }
     setSubmittingVerify(true);
     try {
       await api.post(`/admin/payments/${verifyModal.payment.id}/verify`, {
@@ -68,6 +108,7 @@ export default function AdminPaymentsPage() {
         notes: verifyModal.notes,
       });
       setVerifyModal(null);
+      setConfirmStep(false);
       await load();
     } catch (err) {
       alert(err.response?.data?.message || 'Gagal memverifikasi pembayaran.');
@@ -78,6 +119,8 @@ export default function AdminPaymentsPage() {
 
   const presetNotes = {
     APPROVED: ['Mutasi valid sesuai kode unik', 'Transfer terkonfirmasi di rekening tujuan'],
+    WAITING_VERIFICATION: ['Dikembalikan ke antrean cek admin untuk verifikasi ulang'],
+    PENDING: ['Dikembalikan ke menunggu bayar agar peserta dapat unggah ulang'],
     REJECTED: [
       'Nominal transfer tidak sesuai kode unik',
       'Bukti transfer buram / tidak terbaca',
@@ -177,26 +220,39 @@ export default function AdminPaymentsPage() {
                     </Badge>
                   </td>
                   <td className="p-4">
-                    {['WAITING_VERIFICATION', 'PENDING', 'REJECTED'].includes(p.status) && (
-                      <div className="flex gap-1.5">
-                        <button onClick={() => openVerifyModal(p, 'APPROVED')} className="p-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700" title="Setujui">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {['WAITING_VERIFICATION', 'PENDING', 'REJECTED', 'EXPIRED', 'REFUNDED'].includes(p.status) && (
+                        <button
+                          type="button"
+                          onClick={() => openVerifyModal(p, 'APPROVED')}
+                          className="p-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
+                          title="Setujui (ACC)"
+                          aria-label="Setujui pembayaran"
+                        >
                           <Check className="w-4 h-4" />
                         </button>
-                        {p.status !== 'REJECTED' && (
-                          <button onClick={() => openVerifyModal(p, 'REJECTED')} className="p-1.5 rounded-lg bg-rose-600 text-white hover:bg-rose-700" title="Tolak">
-                            <X className="w-4 h-4" />
-                          </button>
-                        )}
-                      </div>
-                    )}
-                    {p.status === 'PAID' && (
+                      )}
+                      {['WAITING_VERIFICATION', 'PENDING'].includes(p.status) && (
+                        <button
+                          type="button"
+                          onClick={() => openVerifyModal(p, 'REJECTED')}
+                          className="p-1.5 rounded-lg bg-rose-600 text-white hover:bg-rose-700"
+                          title="Tolak"
+                          aria-label="Tolak pembayaran"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
                       <button
-                        onClick={() => openVerifyModal(p, 'REFUNDED')}
-                        className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-rose-50 hover:text-rose-700 text-xs font-semibold"
+                        type="button"
+                        onClick={() => openVerifyModal(p)}
+                        className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-blue-50 hover:text-blue-700 text-xs font-semibold inline-flex items-center gap-1"
+                        title="Ubah status pembayaran"
                       >
-                        Refund
+                        <Pencil className="w-3 h-3" />
+                        <span>Ubah Status</span>
                       </button>
-                    )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -217,9 +273,14 @@ export default function AdminPaymentsPage() {
         {verifyModal && (
           <div className="fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-4 overflow-y-auto">
             <form onSubmit={submitVerify} className="bg-white rounded-2xl p-6 max-w-lg w-full space-y-4 my-8">
-              <div className="flex items-center justify-between">
-                <h3 className="font-bold text-lg text-slate-900">Verifikasi Pembayaran</h3>
-                <Badge variant={verifyModal.decision === 'APPROVED' ? 'green' : 'red'}>{verifyModal.decision}</Badge>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-bold text-lg text-slate-900">Verifikasi &amp; Ubah Status Pembayaran</h3>
+                  <p className="text-xs text-slate-500">Status saat ini: <strong>{verifyModal.payment.status}</strong></p>
+                </div>
+                <Badge variant={DECISION_META[verifyModal.decision]?.badge || 'red'}>
+                  {DECISION_META[verifyModal.decision]?.label || verifyModal.decision}
+                </Badge>
               </div>
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
                 <p><strong>Kode:</strong> <span className="font-mono">{verifyModal.payment.transaction_code}</span></p>
@@ -227,6 +288,12 @@ export default function AdminPaymentsPage() {
                 <p><strong>Nominal Unik:</strong> <span className="text-blue-700 font-bold">{formatRupiah(verifyModal.payment.total_amount)}</span></p>
                 {verifyModal.payment.payer_notes && <p><strong>Catatan Peserta:</strong> {verifyModal.payment.payer_notes}</p>}
               </div>
+
+              {verifyModal.payment.status === 'PAID' && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
+                  <strong>Perhatian:</strong> Transaksi ini sedang berstatus <strong>PAID (Lunas)</strong>. Mengubah statusnya akan langsung mengunci/memperbarui akses peserta secara realtime.
+                </div>
+              )}
 
               {verifyModal.payment.proof_image_url && (
                 <AuthProofImage
@@ -237,28 +304,35 @@ export default function AdminPaymentsPage() {
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1.5">Keputusan</label>
-                <div className="flex gap-2">
-                  {(verifyModal.payment.status === 'PAID' ? ['REFUNDED'] : ['APPROVED', 'REJECTED']).map((dec) => (
-                    <button
-                      key={dec}
-                      type="button"
-                      onClick={() => setVerifyModal((v) => ({
-                        ...v,
-                        decision: dec,
-                        notes: presetNotes[dec]?.[0] || v.notes,
-                      }))}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
-                        verifyModal.decision === dec
-                          ? dec === 'APPROVED'
-                            ? 'bg-emerald-600 text-white border-emerald-600'
-                            : 'bg-rose-600 text-white border-rose-600'
-                          : 'bg-white text-slate-700 border-slate-300'
-                      }`}
-                    >
-                      {dec}
-                    </button>
-                  ))}
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">Pilih Status Baru</label>
+                <div className="flex flex-wrap gap-2">
+                  {Object.keys(DECISION_META)
+                    .filter((dec) => dec !== PAYMENT_STATUS_TO_DECISION[verifyModal.payment.status])
+                    .map((dec) => (
+                      <button
+                        key={dec}
+                        type="button"
+                        onClick={() => {
+                          setConfirmStep(false);
+                          setVerifyModal((v) => ({
+                            ...v,
+                            decision: dec,
+                            notes: presetNotes[dec]?.[0] || v.notes,
+                          }));
+                        }}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
+                          verifyModal.decision === dec
+                            ? dec === 'APPROVED'
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : dec === 'WAITING_VERIFICATION' || dec === 'PENDING'
+                                ? 'bg-blue-600 text-white border-blue-600'
+                                : 'bg-rose-600 text-white border-rose-600'
+                            : 'bg-white text-slate-700 border-slate-300'
+                        }`}
+                      >
+                        {DECISION_META[dec]?.label || dec}
+                      </button>
+                    ))}
                 </div>
               </div>
 
@@ -280,21 +354,75 @@ export default function AdminPaymentsPage() {
                   rows={2}
                   required
                   value={verifyModal.notes}
-                  onChange={(e) => setVerifyModal((v) => ({ ...v, notes: e.target.value }))}
+                  onChange={(e) => {
+                    setConfirmStep(false);
+                    setVerifyModal((v) => ({ ...v, notes: e.target.value }));
+                  }}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setVerifyModal(null)} className="px-4 py-2 rounded-lg border text-sm">Batal</button>
-                <button
-                  type="submit"
-                  disabled={submittingVerify}
-                  className={`px-4 py-2 rounded-lg text-white text-sm font-bold disabled:opacity-60 ${verifyModal.decision === 'APPROVED' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-rose-600 hover:bg-rose-700'}`}
-                >
-                  {submittingVerify ? 'Menyimpan...' : `Konfirmasi ${verifyModal.decision}`}
-                </button>
-              </div>
+              {confirmStep ? (
+                <div className="p-4 rounded-xl bg-amber-50 border-2 border-amber-300 space-y-3">
+                  <p className="text-xs sm:text-sm font-bold text-slate-900">
+                    Konfirmasi Akhir: Yakin ingin mengubah status transaksi{' '}
+                    <span className="font-mono">{verifyModal.payment.transaction_code}</span> milik{' '}
+                    <strong>{verifyModal.payment.user?.full_name}</strong> menjadi{' '}
+                    <strong className={verifyModal.decision === 'APPROVED' ? 'text-emerald-700' : 'text-rose-700'}>
+                      {DECISION_META[verifyModal.decision]?.label || verifyModal.decision}
+                    </strong>
+                    ?
+                  </p>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      disabled={submittingVerify}
+                      onClick={() => setConfirmStep(false)}
+                      className="px-4 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700"
+                    >
+                      Kembali Edit
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={submittingVerify}
+                      className={`px-4 py-2 rounded-lg text-white text-xs sm:text-sm font-bold disabled:opacity-60 ${
+                        verifyModal.decision === 'APPROVED'
+                          ? 'bg-emerald-600 hover:bg-emerald-700'
+                          : verifyModal.decision === 'WAITING_VERIFICATION' || verifyModal.decision === 'PENDING'
+                            ? 'bg-blue-600 hover:bg-blue-700'
+                            : 'bg-rose-600 hover:bg-rose-700'
+                      }`}
+                    >
+                      {submittingVerify ? 'Menyimpan...' : 'Ya, Konfirmasi & Simpan'}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmStep(false);
+                      setVerifyModal(null);
+                    }}
+                    className="px-4 py-2 rounded-lg border text-sm"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    className={`px-4 py-2 rounded-lg text-white text-sm font-bold ${
+                      verifyModal.decision === 'APPROVED'
+                        ? 'bg-emerald-600 hover:bg-emerald-700'
+                        : verifyModal.decision === 'WAITING_VERIFICATION' || verifyModal.decision === 'PENDING'
+                          ? 'bg-blue-600 hover:bg-blue-700'
+                          : 'bg-rose-600 hover:bg-rose-700'
+                    }`}
+                  >
+                    Lanjutkan ke Konfirmasi
+                  </button>
+                </div>
+              )}
             </form>
           </div>
         )}

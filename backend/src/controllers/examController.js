@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { Op } = require('sequelize');
 const {
   sequelize,
   BatchRegistration,
@@ -18,10 +19,12 @@ const {
   ExamActivityLog,
   SystemSetting,
   User,
+  Role,
 } = require('../models');
 const env = require('../config/env');
 const { generateOrGetPackageForBatch, shuffleArray } = require('../services/questionPackageService');
 const { finalizeAndScoreAttempt } = require('../services/scoringService');
+const { createNotificationsBulk } = require('../services/notificationService');
 const { generateCertificateBuffer } = require('../services/certificateService');
 const { getFormationTrackConfigs } = require('../utils/formationTracks');
 const { logAudit } = require('../utils/auditLogger');
@@ -616,10 +619,41 @@ async function logViolation(req, res) {
         fullName: req.user.full_name,
         batchId: attempt.batch_id,
         violation_type,
+        details: details || null,
         violation_count: newCount,
+        warning_limit: warningLimit,
+        auto_submitted: shouldAutoSubmit,
         system_action: systemAction,
+        createdAt: new Date().toISOString(),
       });
     }
+
+    User.findAll({
+      where: { is_active: true },
+      attributes: ['id'],
+      include: [
+        {
+          model: Role,
+          as: 'roles',
+          attributes: [],
+          where: { name: { [Op.in]: ['SUPER_ADMIN', 'ADMIN_VERIFIER', 'ADMIN_CONTENT'] } },
+        },
+      ],
+    })
+      .then((admins) => {
+        if (!admins || admins.length === 0) return null;
+        return createNotificationsBulk(
+          admins.map((adm) => ({
+            userId: adm.id,
+            title: `Pelanggaran Ujian: ${req.user.full_name}`,
+            message: `${req.user.full_name} terdeteksi ${violation_type} (${newCount}/${warningLimit})${details ? `: ${details}` : ''}`,
+            type: 'ERROR',
+            linkUrl: `/admin/monitoring?batch=${attempt.batch_id}`,
+          })),
+          { io }
+        );
+      })
+      .catch(() => {});
 
     return res.json({
       success: true,

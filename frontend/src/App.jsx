@@ -11,14 +11,18 @@ const ParticipantHistoryPage = lazy(() => import('./pages/participant/Participan
 const ParticipantProfilePage = lazy(() => import('./pages/participant/ParticipantProfilePage'));
 
 const AdminOverviewPage = lazy(() => import('./pages/admin/AdminOverviewPage'));
+const AdminAnalyticsPage = lazy(() => import('./pages/admin/AdminAnalyticsPage'));
 const AdminPaymentsPage = lazy(() => import('./pages/admin/AdminPaymentsPage'));
 const AdminBatchesPage = lazy(() => import('./pages/admin/AdminBatchesPage'));
 const AdminPackagesPage = lazy(() => import('./pages/admin/AdminPackagesPage'));
+const AdminModulesPage = lazy(() => import('./pages/admin/AdminModulesPage'));
+const AdminMailPage = lazy(() => import('./pages/admin/AdminMailPage'));
 const AdminQuestionsPage = lazy(() => import('./pages/admin/AdminQuestionsPage'));
 const AdminMonitoringPage = lazy(() => import('./pages/admin/AdminMonitoringPage'));
 const AdminResultsPage = lazy(() => import('./pages/admin/AdminResultsPage'));
 const AdminUsersPage = lazy(() => import('./pages/admin/AdminUsersPage'));
 const AdminSettingsPage = lazy(() => import('./pages/admin/AdminSettingsPage'));
+const AdminProfilePage = lazy(() => import('./pages/admin/AdminProfilePage'));
 
 const CatExamPage = lazy(() => import('./pages/CatExamPage'));
 const ExamResultPage = lazy(() => import('./pages/ExamResultPage'));
@@ -26,11 +30,19 @@ const RankingPage = lazy(() => import('./pages/RankingPage'));
 const DrillingPage = lazy(() => import('./pages/DrillingPage'));
 const VerifyCertificatePage = lazy(() => import('./pages/VerifyCertificatePage'));
 
-function ProtectedRoute({ children, adminOnly = false }) {
-  const { user, loading, isAdmin } = useAuth();
+function ProtectedRoute({ children, adminOnly = false, allowWhenPendingLocked = false }) {
+  const { user, loading, isAdmin, participantAccess } = useAuth();
   if (loading) return <div className="min-h-screen flex items-center justify-center">Memuat...</div>;
   if (!user) return <Navigate to="/login" replace />;
   if (adminOnly && !isAdmin) return <Navigate to="/dashboard" replace />;
+  if (!adminOnly && !isAdmin) {
+    if (!participantAccess.loaded) {
+      return <div className="min-h-screen flex items-center justify-center text-slate-600">Memuat akses peserta...</div>;
+    }
+    if (participantAccess.locked && !allowWhenPendingLocked) {
+      return <Navigate to="/dashboard" replace />;
+    }
+  }
   return children;
 }
 
@@ -49,7 +61,7 @@ export default function App() {
           <Route path="/verify-certificate/:attemptId" element={<VerifyCertificatePage />} />
 
           {/* Participant Routes */}
-          <Route path="/dashboard" element={<ProtectedRoute><ParticipantOverview /></ProtectedRoute>} />
+          <Route path="/dashboard" element={<ProtectedRoute allowWhenPendingLocked><ParticipantOverview /></ProtectedRoute>} />
           <Route path="/dashboard/batches" element={<ProtectedRoute><BatchSchedulePage /></ProtectedRoute>} />
           <Route path="/dashboard/drilling" element={<ProtectedRoute><DrillingPage /></ProtectedRoute>} />
           <Route path="/dashboard/payments" element={<ProtectedRoute><ParticipantPaymentsPage /></ProtectedRoute>} />
@@ -63,9 +75,12 @@ export default function App() {
 
           {/* Admin Routes */}
           <Route path="/admin" element={<ProtectedRoute adminOnly><AdminOverviewPage /></ProtectedRoute>} />
+          <Route path="/admin/analytics" element={<ProtectedRoute adminOnly><AdminAnalyticsPage /></ProtectedRoute>} />
           <Route path="/admin/payments" element={<ProtectedRoute adminOnly><AdminPaymentsPage /></ProtectedRoute>} />
           <Route path="/admin/batches" element={<ProtectedRoute adminOnly><AdminBatchesPage /></ProtectedRoute>} />
           <Route path="/admin/packages" element={<ProtectedRoute adminOnly><AdminPackagesPage /></ProtectedRoute>} />
+          <Route path="/admin/modules" element={<ProtectedRoute adminOnly><AdminModulesPage /></ProtectedRoute>} />
+          <Route path="/admin/mail" element={<ProtectedRoute adminOnly><AdminMailPage /></ProtectedRoute>} />
           <Route path="/admin/questions" element={<ProtectedRoute adminOnly><AdminQuestionsPage /></ProtectedRoute>} />
           <Route path="/admin/monitoring" element={<ProtectedRoute adminOnly><AdminMonitoringPage /></ProtectedRoute>} />
           <Route path="/admin/results" element={<ProtectedRoute adminOnly><AdminResultsPage /></ProtectedRoute>} />
@@ -73,6 +88,7 @@ export default function App() {
           <Route path="/admin/admins" element={<ProtectedRoute adminOnly><AdminUsersPage group="ADMIN" /></ProtectedRoute>} />
           <Route path="/admin/users" element={<ProtectedRoute adminOnly><AdminUsersPage group="PARTICIPANT" /></ProtectedRoute>} />
           <Route path="/admin/settings" element={<ProtectedRoute adminOnly><AdminSettingsPage /></ProtectedRoute>} />
+          <Route path="/admin/profile" element={<ProtectedRoute adminOnly><AdminProfilePage /></ProtectedRoute>} />
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

@@ -1,7 +1,12 @@
 const { Op } = require('sequelize');
-const { ExamPeriod, ExamBatch, BatchRegistration, Payment, ExamAttempt, ExamResult, SystemSetting } = require('../models');
+const { ExamPeriod, ExamBatch, BatchRegistration, Payment, ExamAttempt, ExamResult } = require('../models');
 const batchService = require('../services/batchService');
-const { parseLandingPackages } = require('../utils/landingPackagesDefaults');
+const {
+  getBundleModuleConfig,
+  getLandingPackagesConfig,
+  isSafeHttpsUrl,
+  normalizePackagePlan,
+} = require('../utils/bundleModuleConfig');
 
 async function getPeriods(req, res) {
   try {
@@ -68,7 +73,12 @@ async function validateVoucher(req, res) {
         data: { base_amount: 0, discount_amount: 0, final_amount: 0, code: null, is_free: true },
       });
     }
-    const baseAmount = batch.price ?? batch.period?.price ?? 25000;
+    const baseAmount = await batchService.resolvePlanBaseAmount(
+      batch,
+      batch.period,
+      req.body?.package_plan || 'REGULER',
+      25000
+    );
     const result = await batchService.evaluateVoucher(req.body.code, baseAmount);
     return res.json({
       success: true,
@@ -97,6 +107,7 @@ async function registerBatch(req, res) {
       userId: req.user.id,
       batchId: req.params.id,
       formationTrack: req.body?.formation_track || 'UMUM',
+      packagePlan: normalizePackagePlan(req.body?.package_plan),
       voucherCode: req.body?.voucher_code || null,
       io,
       ipAddress: req.ip,
@@ -129,12 +140,18 @@ async function myRegistrations(req, res) {
       ],
       order: [['created_at', 'DESC']],
     });
+    const bundleConfig = await getBundleModuleConfig();
+    const hasBundleLink = Boolean(bundleConfig?.is_active && isSafeHttpsUrl(bundleConfig?.gdrive_url));
     const sanitized = regs.map((r) => {
       const obj = r.toJSON();
       if (obj.status !== 'APPROVED') {
         obj.participant_token = null;
         if (obj.batch) obj.batch.access_code = null;
       }
+      const isBundleApproved =
+        obj.status === 'APPROVED' &&
+        (obj.package_plan === 'MODUL_SERTIFIKAT' || obj.payment?.package_plan === 'MODUL_SERTIFIKAT');
+      obj.module_access = isBundleApproved && hasBundleLink ? bundleConfig : null;
       return obj;
     });
     return res.json({ success: true, data: sanitized });
@@ -146,8 +163,7 @@ async function myRegistrations(req, res) {
 
 async function getLandingPackages(req, res) {
   try {
-    const setting = await SystemSetting.findByPk('landing_packages_json');
-    const packages = parseLandingPackages(setting?.value);
+    const packages = await getLandingPackagesConfig();
     return res.json({ success: true, data: packages });
   } catch (err) {
     return res.status(500).json({ success: false, message: 'Gagal memuat paket tryout.' });

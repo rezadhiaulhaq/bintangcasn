@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Clock, CheckCircle2, Upload, Copy, Check, XCircle, Zap, MessageCircle, QrCode, X
@@ -30,7 +30,8 @@ function getPaymentStatusMeta(status) {
 }
 
 export default function ParticipantPaymentsPage() {
-  const { user } = useAuth();
+  const { user, refreshParticipantAccess } = useAuth();
+  const navigate = useNavigate();
   const [payments, setPayments] = useState([]);
   const [qrisInfo, setQrisInfo] = useState({});
   const [uploadingId, setUploadingId] = useState(null);
@@ -53,14 +54,18 @@ export default function ParticipantPaymentsPage() {
     setQrisInfo(qRes.data.data || {});
   };
 
+  const loadRef = useRef(load);
+  loadRef.current = load;
+
   useEffect(() => {
     load();
     const timer = setInterval(() => setNowMs(Date.now()), 1000);
     const socket = getSocket();
-    socket.on('payment:status_changed', load);
+    const onPaymentChanged = () => loadRef.current();
+    socket.on('payment:status_changed', onPaymentChanged);
     return () => {
       clearInterval(timer);
-      socket.off('payment:status_changed', load);
+      socket.off('payment:status_changed', onPaymentChanged);
     };
   }, []);
 
@@ -87,6 +92,11 @@ export default function ParticipantPaymentsPage() {
       await api.post(`/payments/${paymentId}/upload-proof`, form, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
+      const nextAccess = await refreshParticipantAccess();
+      if (nextAccess?.locked) {
+        navigate('/dashboard', { replace: true });
+        return;
+      }
       await load();
       setFeedback({ type: 'success', text: 'Bukti pembayaran berhasil diunggah. Menunggu verifikasi admin.' });
     } catch (err) {
@@ -217,6 +227,11 @@ export default function ParticipantPaymentsPage() {
                         <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${statusMeta.cls}`}>
                           {statusMeta.label}
                         </span>
+                        {p.package_plan === 'MODUL_SERTIFIKAT' && (
+                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#EFF6FF] text-[#1D4ED8] border border-[#DBEAFE]">
+                            Bundle Modul &amp; Sertifikat
+                          </span>
+                        )}
                         {p.status === 'PENDING' && expMs > 0 && (
                           <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-telemetry font-bold border ${
                             leftSec > 0

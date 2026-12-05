@@ -3,6 +3,7 @@ const fs = require('fs');
 const { Op } = require('sequelize');
 const { Payment, PaymentVerification, BatchRegistration, ExamBatch, SystemSetting, User, sequelize } = require('../models');
 const { logAudit } = require('../utils/auditLogger');
+const { sendAdminPaymentNotificationEmail } = require('../utils/mailer');
 const gatewayService = require('../services/paymentGatewayService');
 
 const QRIS_SETTING_KEYS = [
@@ -144,6 +145,24 @@ async function uploadProof(req, res) {
         total_amount: payment.total_amount,
       });
     }
+
+    Promise.all([
+      User.findByPk(payment.user_id, { attributes: ['id', 'full_name', 'email', 'whatsapp'] }),
+      ExamBatch.findByPk(payment.batch_id, { attributes: ['id', 'name', 'exam_date'] }),
+      BatchRegistration.findByPk(payment.registration_id, { attributes: ['id', 'package_plan', 'registration_code'] }),
+    ])
+      .then(([payerUser, batchInfo, regInfo]) =>
+        sendAdminPaymentNotificationEmail({
+          user: payerUser,
+          payment,
+          batch: batchInfo,
+          registration: regInfo,
+          source: 'PROOF_UPLOAD',
+        })
+      )
+      .catch((mailErr) => {
+        console.error('Admin payment notification email failed:', mailErr.message);
+      });
 
     return res.json({
       success: true,

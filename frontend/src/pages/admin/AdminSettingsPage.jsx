@@ -60,20 +60,31 @@ export default function AdminSettingsPage() {
     alert('Pengaturan berhasil disimpan.');
   };
 
+  const [qrisStatus, setQrisStatus] = useState(null);
+  const [uploadingQris, setUploadingQris] = useState(false);
+
   const handleQrisUpload = async (file) => {
     if (!file) return;
-    const form = new FormData();
-    form.append('qris', file);
-    const res = await api.post('/admin/settings/qris-image', form, { headers: { 'Content-Type': 'multipart/form-data' } });
-    setSettings((s) => ({ ...s, qris_image_url: res.data.data.qris_image_url }));
-    alert('Gambar QRIS berhasil diunggah.');
+    setUploadingQris(true);
+    setQrisStatus(null);
+    try {
+      const form = new FormData();
+      form.append('qris', file);
+      const res = await api.post('/admin/settings/qris-image', form, { headers: { 'Content-Type': 'multipart/form-data' } });
+      setSettings((s) => ({ ...s, qris_image_url: res.data.data.qris_image_url }));
+      setQrisStatus({ type: 'success', text: 'Gambar QRIS baru berhasil diunggah dan langsung aktif.' });
+    } catch (err) {
+      setQrisStatus({ type: 'error', text: err?.response?.data?.message || 'Gagal mengunggah gambar QRIS.' });
+    } finally {
+      setUploadingQris(false);
+    }
   };
 
   return (
-    <DashboardLayout title="Pengaturan QRIS, Sistem & Audit Log" navItems={adminNav}>
+    <DashboardLayout title="Pengaturan Pembayaran, QRIS & Sistem" navItems={adminNav}>
       <div className="grid lg:grid-cols-2 gap-6">
         <form onSubmit={handleSave} className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4 h-fit">
-          <h3 className="font-bold text-slate-900">Pengaturan QRIS & Anti-Cheating</h3>
+          <h3 className="font-bold text-slate-900">Pengaturan Pembayaran & QRIS Statis</h3>
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1">Nama Penerima QRIS</label>
             <input value={settings.qris_merchant_name || ''} onChange={(e) => setSettings({ ...settings, qris_merchant_name: e.target.value })} className="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm" />
@@ -89,6 +100,22 @@ export default function AdminSettingsPage() {
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1">Nomor WhatsApp Admin (Konfirmasi Transfer Peserta)</label>
             <input value={settings.admin_whatsapp || ''} onChange={(e) => setSettings({ ...settings, admin_whatsapp: e.target.value })} placeholder="Misal: 6281234567890" className="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label htmlFor="admin-notif-emails-input" className="block text-xs font-semibold text-slate-600 mb-1">
+              Email Penerima Notifikasi Pembayaran Admin
+            </label>
+            <input
+              id="admin-notif-emails-input"
+              type="text"
+              value={settings.admin_notification_emails ?? 'binmochone1@gmail.com, erde.zeraze@gmail.com'}
+              onChange={(e) => setSettings({ ...settings, admin_notification_emails: e.target.value })}
+              placeholder="binmochone1@gmail.com, erde.zeraze@gmail.com"
+              className="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm font-mono"
+            />
+            <p className="text-[11px] text-slate-500 mt-1">
+              Dikirim otomatis dari email support saat customer mengonfirmasi pembayaran (pisahkan dengan koma).
+            </p>
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1">Instruksi Pembayaran QRIS</label>
@@ -130,9 +157,41 @@ export default function AdminSettingsPage() {
               <span>Publikasikan leaderboard / ranking periode ke peserta</span>
             </label>
           </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Upload Gambar QRIS Statis</label>
-            <input type="file" accept="image/*" onChange={(e) => handleQrisUpload(e.target.files[0])} className="text-sm" />
+          <div className="space-y-2.5 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+            <label htmlFor="qris-upload-input" className="block text-xs font-semibold text-slate-700">
+              Preview &amp; Ganti Gambar QRIS Statis
+            </label>
+            {settings.qris_image_url ? (
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                <img
+                  src={settings.qris_image_url.startsWith('http') ? settings.qris_image_url : `${BASE_ORIGIN}${settings.qris_image_url}`}
+                  alt="Preview QRIS aktif"
+                  className="w-36 h-36 object-contain rounded-xl border border-slate-200 bg-white p-1.5"
+                />
+                <div className="text-xs text-slate-600 space-y-1">
+                  <div className="font-semibold text-emerald-700">QRIS Aktif Terpasang</div>
+                  <div className="font-mono text-[11px] break-all text-slate-500">{settings.qris_image_url}</div>
+                  <div className="text-[11px] text-slate-500">Pilih file baru di bawah untuk mengganti gambar QRIS.</div>
+                </div>
+              </div>
+            ) : (
+              <div className="text-xs text-slate-500 py-3 px-3 rounded-lg border border-dashed border-slate-300 bg-white">
+                Belum ada gambar QRIS statis yang diunggah.
+              </div>
+            )}
+            <input
+              id="qris-upload-input"
+              type="file"
+              accept="image/*"
+              disabled={uploadingQris}
+              onChange={(e) => handleQrisUpload(e.target.files[0])}
+              className="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+            />
+            {qrisStatus && (
+              <div className={`text-xs px-3 py-2 rounded-lg border ${qrisStatus.type === 'success' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800'}`}>
+                {qrisStatus.text}
+              </div>
+            )}
           </div>
 
           <div className="pt-3 border-t border-slate-200 space-y-3">

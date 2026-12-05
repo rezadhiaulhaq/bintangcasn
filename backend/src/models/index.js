@@ -9,7 +9,7 @@ const { User, Role, Permission, UserRole, RolePermission, EmailVerification, Pas
 const { ExamPeriod, ExamBatch, BatchRegistration, Payment, PaymentVerification } = BatchPaymentModels;
 const { QuestionCategory, QuestionSubcategory, Question, QuestionOption, QuestionReport } = QuestionModels;
 const { ExamPackage, ExamPackageQuestion, ExamAttempt, ExamAnswer, ExamResult, ExamViolation, ExamActivityLog, ExamResultCategory, DrillingSession } = ExamModels;
-const { RankingSnapshot, Notification, SystemSetting, AuditLog, Voucher } = SystemModels;
+const { RankingSnapshot, Notification, SystemSetting, AuditLog, Voucher, VisitorSession } = SystemModels;
 
 // User & RBAC
 User.belongsToMany(Role, { through: UserRole, foreignKey: 'user_id', otherKey: 'role_id', as: 'roles' });
@@ -142,4 +142,5 @@ module.exports = {
   SystemSetting,
   AuditLog,
   Voucher,
+  VisitorSession,
 };

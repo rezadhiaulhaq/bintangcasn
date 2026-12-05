@@ -76,6 +76,16 @@ async function migrate() {
       allowNull: false,
       defaultValue: 'UMUM',
     });
+    await ensureColumn(qi, 'batch_registrations', 'package_plan', {
+      type: DataTypes.STRING(40),
+      allowNull: false,
+      defaultValue: 'REGULER',
+    });
+    await ensureColumn(qi, 'payments', 'package_plan', {
+      type: DataTypes.STRING(40),
+      allowNull: false,
+      defaultValue: 'REGULER',
+    });
     await ensureColumn(qi, 'payments', 'discount_amount', {
       type: DataTypes.INTEGER,
       allowNull: false,
@@ -118,6 +128,13 @@ async function migrate() {
       console.log('Expanded question_categories.code to VARCHAR(30)');
     }
 
+    // Expand payment_verifications.decision from ENUM to VARCHAR(40) so admin can revert/change payment status safely
+    const pvDesc = await qi.describeTable('payment_verifications');
+    if (pvDesc.decision && String(pvDesc.decision.type || '').toLowerCase().includes('enum')) {
+      await sequelize.query('ALTER TABLE payment_verifications MODIFY COLUMN decision VARCHAR(40) NOT NULL');
+      console.log('Expanded payment_verifications.decision to VARCHAR(40)');
+    }
+
     const extraCategories = [
       { code: 'TEKNIS', name: 'Kompetensi Teknis (PPPK)', description: 'Uji kompetensi bidang teknis jabatan PPPK' },
       { code: 'MANAJERIAL', name: 'Kompetensi Manajerial (PPPK)', description: 'Integritas, kerjasama, komunikasi, dan pengambilan keputusan (bobot 1-4)' },
@@ -138,6 +155,16 @@ async function migrate() {
       ['wa_gateway_url', '', 'Endpoint URL API WA Gateway'],
       ['wa_gateway_token', '', 'API Token WA Gateway'],
       ['admin_whatsapp', '6281234567890', 'Nomor WhatsApp Admin untuk konfirmasi transfer peserta'],
+      [
+        'bundle_module_config_json',
+        JSON.stringify({
+          gdrive_url: '',
+          title: 'Modul Materi & Bank Soal SKD CPNS 2026–2027',
+          notes: 'Klik tombol di bawah untuk membuka folder modul Google Drive. Anda dapat menyimpan atau menyalin materi ke Drive pribadi.',
+          is_active: true,
+        }),
+        'Konfigurasi tautan Google Drive modul untuk peserta paket bundle',
+      ],
     ];
     for (const [k, v, d] of defaultP3Settings) {
       await SystemSetting.findOrCreate({

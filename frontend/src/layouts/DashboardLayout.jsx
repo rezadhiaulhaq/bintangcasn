@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Menu, X, LogOut, Bell, CheckCheck } from 'lucide-react';
+import { Menu, X, LogOut, Bell, CheckCheck, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import api from '../services/api';
 import { getSocket } from '../services/socket';
@@ -13,8 +13,9 @@ export default function DashboardLayout({ title, navItems, children }) {
   const [loggingOut, setLoggingOut] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [violationToasts, setViolationToasts] = useState([]);
   const notifRef = useRef(null);
-  const { user, logout } = useAuth();
+  const { user, logout, isAdmin } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -36,9 +37,29 @@ export default function DashboardLayout({ title, navItems, children }) {
       setNotifications((prev) => [notif, ...prev.slice(0, 29)]);
       setUnreadCount((c) => c + 1);
     };
+    const onViolation = (payload) => {
+      if (!isAdmin || !payload) return;
+      const toastId = `${payload.attemptId || 'att'}-${Date.now()}`;
+      setViolationToasts((prev) => [
+        {
+          id: toastId,
+          fullName: payload.fullName || 'Peserta',
+          violationType: payload.violation_type || 'PELANGGARAN',
+          details: payload.details || '',
+          count: payload.violation_count || 1,
+          warningLimit: payload.warning_limit || 3,
+          batchId: payload.batchId || '',
+        },
+        ...prev.slice(0, 2),
+      ]);
+    };
     socket.on('notification:new', onNewNotif);
-    return () => socket.off('notification:new', onNewNotif);
-  }, [user]);
+    socket.on('exam:violation', onViolation);
+    return () => {
+      socket.off('notification:new', onNewNotif);
+      socket.off('exam:violation', onViolation);
+    };
+  }, [user, isAdmin]);
 
   useEffect(() => {
     const onClickOutside = (e) => {
@@ -242,6 +263,52 @@ export default function DashboardLayout({ title, navItems, children }) {
           {children}
         </main>
       </div>
+
+      {/* Global Realtime Cheating Push Notification Toast (Admin) */}
+      {isAdmin && violationToasts.length > 0 && (
+        <div className="fixed top-20 right-4 z-[65] w-80 sm:w-96 space-y-2.5">
+          {violationToasts.map((toast) => (
+            <div
+              key={toast.id}
+              role="alert"
+              className="rounded-2xl bg-[#991B1B] text-white border-2 border-[#FCA5A5] p-4 shadow-2xl space-y-2"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <ShieldAlert className="w-5 h-5 text-[#FECACA] shrink-0" aria-hidden="true" />
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-[#FEE2E2]">
+                    Terdeteksi Kecurangan ({toast.count}/{toast.warningLimit})
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setViolationToasts((prev) => prev.filter((x) => x.id !== toast.id))}
+                  aria-label="Tutup peringatan kecurangan"
+                  className="p-1 rounded-lg hover:bg-white/10"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="text-xs space-y-0.5">
+                <p className="font-bold text-sm">{toast.fullName}</p>
+                <p className="text-[#FEE2E2]">{toast.violationType}{toast.details ? `: ${toast.details}` : ''}</p>
+              </div>
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setViolationToasts((prev) => prev.filter((x) => x.id !== toast.id));
+                    navigate(toast.batchId ? `/admin/monitoring?batch=${toast.batchId}` : '/admin/monitoring');
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-white text-[#991B1B] text-xs font-extrabold hover:bg-[#FEE2E2]"
+                >
+                  Pantau Peserta
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Logout Confirmation Modal */}
       {logoutModalOpen && (

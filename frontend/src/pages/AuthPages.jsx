@@ -115,9 +115,10 @@ export function LoginPage() {
 
 export function RegisterPage() {
   const [params] = useSearchParams();
+  const navigate = useNavigate();
   const initialBatchId = params.get('batch') || '';
   const initialPlan = params.get('plan') === 'MODUL_SERTIFIKAT' ? 'MODUL_SERTIFIKAT' : 'REGULER';
-  const { establishSession } = useAuth();
+  const { establishSession, refreshParticipantAccess } = useAuth();
   const [error, setError] = useState('');
   const [selectedPlan, setSelectedPlan] = useState(initialPlan); // 'REGULER' | 'MODUL_SERTIFIKAT'
   const [batches, setBatches] = useState([]);
@@ -135,6 +136,31 @@ export function RegisterPage() {
   const [uploadingProof, setUploadingProof] = useState(false);
   const [proofUploaded, setProofUploaded] = useState(false);
   const [payerNotes, setPayerNotes] = useState('');
+  const startedFormTrackedRef = React.useRef(false);
+
+  const trackRegisterEvent = (payload) => {
+    try {
+      let sid = sessionStorage.getItem('bc_visitor_sid');
+      if (!sid) {
+        sid = `vs_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
+        sessionStorage.setItem('bc_visitor_sid', sid);
+      }
+      const isMobileUa =
+        Boolean(navigator.userAgentData?.mobile) ||
+        /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || '');
+      api.post('/analytics/track', {
+        session_id: sid,
+        device_type: isMobileUa ? 'mobile' : 'desktop',
+        ...payload,
+      }).catch(() => {});
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    trackRegisterEvent({ viewed_form: true });
+  }, []);
 
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(registerSchema),
@@ -191,6 +217,7 @@ export function RegisterPage() {
     try {
       const res = await api.post(`/batches/${selectedBatchId}/validate-voucher`, {
         code: voucherCode.trim(),
+        package_plan: selectedPlan,
       });
       setVoucherPreview(res.data.data);
     } catch (err) {
@@ -220,6 +247,8 @@ export function RegisterPage() {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
       setProofUploaded(true);
+      await refreshParticipantAccess();
+      navigate('/dashboard', { replace: true });
     } catch (err) {
       setError(err.response?.data?.message || 'Gagal mengunggah bukti pembayaran.');
     } finally {
@@ -238,12 +267,20 @@ export function RegisterPage() {
         ...values,
         batch_id: selectedBatchId,
         formation_track: formationTrack,
+        package_plan: selectedPlan,
         voucher_code: voucherCode.trim() || null,
       });
       const data = res.data.data;
       establishSession(data);
       if (data.qrisInfo) setQrisInfo(data.qrisInfo);
       setCheckoutResult(data);
+      const chosenBatch = batches.find((b) => b.id === selectedBatchId);
+      trackRegisterEvent({
+        viewed_form: true,
+        started_form: true,
+        submitted_form: true,
+        selected_interest: chosenBatch?.name || null,
+      });
     } catch (err) {
       setError(err.response?.data?.message || 'Registrasi dan pemesanan paket gagal.');
     }
@@ -390,11 +427,8 @@ export function RegisterPage() {
                   )}
 
                   <div className="pt-2 flex flex-wrap gap-3 text-xs">
-                    <Link to="/dashboard/payments" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 text-white font-semibold hover:bg-slate-800">
-                      Lihat Status di Pembayaran Saya <ArrowRight className="w-3.5 h-3.5" />
-                    </Link>
-                    <Link to="/dashboard" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50">
-                      Ke Dashboard
+                    <Link to="/dashboard" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 text-white font-semibold hover:bg-slate-800">
+                      Masuk ke Dashboard <ArrowRight className="w-3.5 h-3.5" />
                     </Link>
                   </div>
                 </div>
@@ -427,7 +461,16 @@ export function RegisterPage() {
         {error && (
           <div className="mb-4 p-3 rounded-xl bg-[#FEE2E2] border border-rose-200 text-[#B91C1C] text-xs sm:text-sm font-medium">{error}</div>
         )}
-          <form onSubmit={handleSubmit(onSubmit)} className="grid md:grid-cols-2 gap-6 items-start">
+          <form
+            onSubmit={handleSubmit(onSubmit)}
+            onFocus={() => {
+              if (!startedFormTrackedRef.current) {
+                startedFormTrackedRef.current = true;
+                trackRegisterEvent({ viewed_form: true, started_form: true });
+              }
+            }}
+            className="grid md:grid-cols-2 gap-6 items-start"
+          >
             <div className="space-y-3.5">
               <h2 className="text-xs font-extrabold text-[#2563EB] uppercase tracking-wider">1. Data Peserta</h2>
               <div>

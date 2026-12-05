@@ -43,7 +43,7 @@ const updateBatchSchema = createBatchSchema.partial().extend({
 });
 
 const verifyPaymentSchema = z.object({
-  decision: z.enum(['APPROVED', 'REJECTED', 'REFUNDED']),
+  decision: z.enum(['APPROVED', 'REJECTED', 'REFUNDED', 'WAITING_VERIFICATION', 'PENDING']),
   notes: z.string().max(1000).nullable().optional(),
 });
 
@@ -63,6 +63,17 @@ const broadcastAnnouncementSchema = z.object({
   send_notification: z.boolean().optional().default(true),
 });
 
+const updateBundleModuleSchema = z.object({
+  gdrive_url: z
+    .string()
+    .trim()
+    .max(500, 'URL maksimal 500 karakter')
+    .refine((val) => !val || /^https:\/\/.+/i.test(val), 'Link Google Drive harus diawali dengan https://'),
+  title: z.string().trim().min(3, 'Judul modul minimal 3 karakter').max(150),
+  notes: z.string().trim().max(600).optional().default(''),
+  is_active: z.boolean().optional().default(true),
+});
+
 module.exports = {
   createPeriodSchema,
   updatePeriodSchema,
@@ -71,4 +82,5 @@ module.exports = {
   verifyPaymentSchema,
   saveAnswerSchema,
   broadcastAnnouncementSchema,
+  updateBundleModuleSchema,
 };

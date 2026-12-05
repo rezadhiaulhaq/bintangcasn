@@ -20,10 +20,16 @@ module.exports = {
   },
   smtp: {
     host: process.env.SMTP_HOST || '',
-    port: parseInt(process.env.SMTP_PORT, 10) || 587,
+    port: parseInt(process.env.SMTP_PORT, 10) || 465,
     user: process.env.SMTP_USER || '',
     pass: process.env.SMTP_PASS || '',
-    from: process.env.SMTP_FROM || 'noreply@tryoutcpns.id',
+    from: process.env.SMTP_FROM || 'Bintang CASN <support@bintangcasn.com>',
+  },
+  imap: {
+    host: process.env.IMAP_HOST || 'imap.hostinger.com',
+    port: parseInt(process.env.IMAP_PORT, 10) || 993,
+    user: process.env.IMAP_USER || process.env.SMTP_USER || '',
+    pass: process.env.IMAP_PASS || process.env.SMTP_PASS || '',
   },
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
   reservationExpiryMinutes: parseInt(process.env.RESERVATION_EXPIRY_MINUTES, 10) || 30,
