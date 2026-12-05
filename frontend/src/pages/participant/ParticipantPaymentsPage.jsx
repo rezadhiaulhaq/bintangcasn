@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  Clock, CheckCircle2, Upload, Copy, Check, XCircle, Zap, MessageCircle, QrCode, X
+  Clock, CheckCircle2, Upload, Copy, Check, XCircle, Zap, QrCode, X
 } from 'lucide-react';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import Badge from '../../components/Badge';
@@ -297,11 +297,6 @@ export default function ParticipantPaymentsPage() {
         const latestVerif = p.verifications?.[0];
         const canUpload = ['PENDING', 'REJECTED'].includes(p.status);
         const statusMeta = getPaymentStatusMeta(p.status);
-        const rawWa = String(qrisInfo.admin_whatsapp || '6281234567890').replace(/[^\d]/g, '');
-        const waPhone = rawWa.startsWith('0') ? `62${rawWa.slice(1)}` : rawWa;
-        const waText = encodeURIComponent(
-          `Halo Admin Bintang CASN, saya ingin konfirmasi transfer pembayaran tryout:\n• Kode Transaksi: ${p.transaction_code}\n• Nama: ${user?.full_name || '-'}\n• Batch: ${p.batch?.name || '-'} (${p.batch?.exam_date || '-'})\n• Nominal Transfer: ${formatRupiah(p.total_amount)}`
-        );
 
         return (
           <div className="fixed inset-0 bg-[#1E2030]/65 backdrop-blur-[2px] z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
@@ -419,15 +414,6 @@ export default function ParticipantPaymentsPage() {
                           </button>
                         )}
                       </div>
-
-                      <a
-                        href={`https://wa.me/${waPhone}?text=${waText}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] text-[#15803D] text-xs font-bold hover:bg-[#D1FAE5] transition-colors"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5" /> Konfirmasi via WhatsApp
-                      </a>
 
                       {p.status === 'PENDING' && (
                         confirmCancelId === p.id ? (

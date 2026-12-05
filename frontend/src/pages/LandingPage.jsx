@@ -1911,11 +1911,6 @@ export default function LandingPage() {
                 const activeQris = checkoutResult.qrisInfo || qrisInfo;
                 const expMs = payment?.expires_at ? new Date(payment.expires_at).getTime() : 0;
                 const leftSec = expMs > nowMs ? Math.floor((expMs - nowMs) / 1000) : 0;
-                const rawWa = String(activeQris.admin_whatsapp || waDigits || '').replace(/[^\d]/g, '');
-                const waPhone = rawWa.startsWith('0') ? `62${rawWa.slice(1)}` : rawWa;
-                const waText = encodeURIComponent(
-                  `Halo Admin Bintang CASN, saya baru mendaftar & memesan paket tryout:\n• Kode Transaksi: ${payment?.transaction_code}\n• Nama: ${regUser?.full_name || '-'}\n• Batch: ${batch?.name || '-'} (${batch?.exam_date || '-'})\n• Nominal Transfer: ${formatRupiah(payment?.total_amount)}`
-                );
 
                 return (
                   <div className="rounded-3xl bg-white border border-slate-200 shadow-[0_24px_60px_-20px_rgba(30,64,175,0.16)] p-6 sm:p-8 space-y-5">
@@ -2033,17 +2028,6 @@ export default function LandingPage() {
                                   className="w-full min-h-[42px] px-3.5 rounded-xl border border-slate-200 text-xs"
                                 />
                                 <div className="flex flex-wrap gap-2">
-                                  {waPhone && (
-                                    <a
-                                      href={`https://wa.me/${waPhone}?text=${waText}`}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-full bg-[#15803D] text-white text-xs font-bold hover:opacity-95"
-                                    >
-                                      <MessageCircle className="w-4 h-4" aria-hidden="true" />
-                                      <span>Konfirmasi WhatsApp</span>
-                                    </a>
-                                  )}
                                   <label className="cursor-pointer inline-flex items-center justify-center gap-1.5 min-h-[44px] px-5 rounded-full bg-[#2563EB] text-white text-xs font-bold hover:bg-[#1D4ED8]">
                                     <Upload className="w-4 h-4" aria-hidden="true" />
                                     <span>{uploadingProof ? 'Mengunggah...' : 'Unggah Bukti Transfer'}</span>

@@ -13,7 +13,6 @@ import {
   Upload,
   Copy,
   Check,
-  MessageCircle,
   X,
   ShieldCheck,
 } from 'lucide-react';
@@ -23,7 +22,7 @@ import ExamEntryModal from '../../components/ExamEntryModal';
 import api, { BASE_ORIGIN } from '../../services/api';
 import { getSocket } from '../../services/socket';
 import { useAuth } from '../../contexts/AuthContext';
-import { formatRupiah, formatTimeShort, formatSeconds } from '../../utils/formatters';
+import { formatRupiah, formatTimeShort, formatCountdown } from '../../utils/formatters';
 import { participantNav } from './participantNav';
 
 function getRegStatusMeta(status) {
@@ -187,8 +186,6 @@ export default function ParticipantOverview() {
   if (isPaymentLockedView) {
     const hasWaitingVerify = pendingLockedRegs.some((r) => r.status === 'WAITING_VERIFICATION');
     const lockedNavItems = [participantNav[0]];
-    const rawWa = String(qrisInfo.admin_whatsapp || '6281234567890').replace(/[^\d]/g, '');
-    const waPhone = rawWa.startsWith('0') ? `62${rawWa.slice(1)}` : rawWa;
 
     return (
       <DashboardLayout title="Dashboard Peserta" navItems={lockedNavItems}>
@@ -231,9 +228,6 @@ export default function ParticipantOverview() {
                 r.package_plan === 'MODUL_SERTIFIKAT' || r.payment?.package_plan === 'MODUL_SERTIFIKAT';
               const expMs = r.payment?.expires_at ? new Date(r.payment.expires_at).getTime() : 0;
               const leftSec = !isWaiting && expMs > nowMs ? Math.floor((expMs - nowMs) / 1000) : 0;
-              const waText = encodeURIComponent(
-                `Halo Admin Bintang CASN, saya konfirmasi pembayaran:\n• Kode Transaksi: ${r.payment?.transaction_code || '-'}\n• Nama: ${user?.full_name || '-'}\n• Batch: ${r.batch?.name || '-'}\n• Nominal: ${formatRupiah(r.payment?.total_amount)}`
-              );
 
               return (
                 <div
@@ -303,15 +297,6 @@ export default function ParticipantOverview() {
                           <QrCode className="w-4 h-4" aria-hidden="true" />
                           <span>Bayar QRIS &amp; Unggah Bukti</span>
                         </button>
-                        <a
-                          href={`https://wa.me/${waPhone}?text=${waText}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="min-h-[42px] px-4 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] text-[#15803D] text-xs font-bold hover:bg-[#D1FAE5] inline-flex items-center gap-1.5 transition-colors"
-                        >
-                          <MessageCircle className="w-4 h-4" aria-hidden="true" />
-                          <span>Konfirmasi via WhatsApp</span>
-                        </a>
                       </div>
                     )
                   )}
@@ -477,8 +462,13 @@ export default function ParticipantOverview() {
           <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200">
             <p className="text-xs font-semibold text-[#525866]">Ujian Berikutnya</p>
             <p className="text-lg font-extrabold text-[#1E2030] mt-1 font-telemetry">
-              {nextApproved ? (countdownSec > 0 ? formatSeconds(countdownSec) : 'Siap Dimulai') : '-'}
+              {nextApproved ? (countdownSec > 0 ? formatCountdown(countdownSec) : 'Siap Dimulai') : '-'}
             </p>
+            {nextApproved?.batch && (
+              <p className="text-[11px] font-medium text-[#525866] mt-0.5">
+                {nextApproved.batch.exam_date} · {formatTimeShort(nextApproved.batch.start_time)} WIB
+              </p>
+            )}
           </div>
         </div>
 

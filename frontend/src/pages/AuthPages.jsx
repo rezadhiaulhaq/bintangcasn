@@ -5,7 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import {
   ShieldCheck, MailCheck, AlertCircle, Loader2, Calendar, Clock,
-  Tag, Copy, Check, MessageCircle, Upload, QrCode, ArrowRight, CheckCircle2, RefreshCw
+  Tag, Copy, Check, Upload, QrCode, ArrowRight, CheckCircle2, RefreshCw
 } from 'lucide-react';
 import api, { BASE_ORIGIN } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
@@ -291,11 +291,6 @@ export function RegisterPage() {
     const activeQris = checkoutResult.qrisInfo || qrisInfo;
     const expMs = payment?.expires_at ? new Date(payment.expires_at).getTime() : 0;
     const leftSec = expMs > nowMs ? Math.floor((expMs - nowMs) / 1000) : 0;
-    const rawWa = String(activeQris.admin_whatsapp || '6281234567890').replace(/[^\d]/g, '');
-    const waPhone = rawWa.startsWith('0') ? `62${rawWa.slice(1)}` : rawWa;
-    const waText = encodeURIComponent(
-      `Halo Admin Bintang CASN, saya baru mendaftar & memesan paket tryout:\n• Kode Transaksi: ${payment?.transaction_code}\n• Nama: ${regUser?.full_name || '-'}\n• Batch: ${batch?.name || '-'} (${batch?.exam_date || '-'})\n• Nominal Transfer: ${formatRupiah(payment?.total_amount)}`
-    );
 
     return (
       <div className="min-h-screen bg-[#F4F8FF] flex flex-col text-[#1E2030]">
@@ -331,7 +326,7 @@ export function RegisterPage() {
                 <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
                 <div>
                   <p className="font-bold">Akun & Reservasi Batch Berhasil Dibuat!</p>
-                  <p className="text-xs mt-0.5">Silakan scan QRIS di bawah ini sesuai nominal persis (termasuk 3 digit kode unik), lalu konfirmasi via WhatsApp atau unggah bukti transfer.</p>
+                  <p className="text-xs mt-0.5">Silakan scan QRIS di bawah ini sesuai nominal persis (termasuk 3 digit kode unik), lalu unggah bukti transfer.</p>
                 </div>
               </div>
 
@@ -409,14 +404,6 @@ export function RegisterPage() {
                         className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
                       />
                       <div className="flex flex-wrap gap-2">
-                        <a
-                          href={`https://wa.me/${waPhone}?text=${waText}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700"
-                        >
-                          <MessageCircle className="w-4 h-4" /> Konfirmasi via WhatsApp
-                        </a>
                         <label className="cursor-pointer inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700">
                           <Upload className="w-4 h-4" />
                           {uploadingProof ? 'Mengunggah...' : 'Unggah Bukti Transfer'}
