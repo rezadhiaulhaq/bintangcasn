@@ -71,6 +71,18 @@ async function migrate() {
       allowNull: false,
       defaultValue: false,
     });
+    await ensureColumn(qi, 'exam_batches', 'access_code', {
+      type: DataTypes.STRING(24),
+      allowNull: true,
+    });
+    await ensureColumn(qi, 'exam_batches', 'rules_json', {
+      type: DataTypes.JSON,
+      allowNull: true,
+    });
+    await ensureColumn(qi, 'batch_registrations', 'participant_token', {
+      type: DataTypes.STRING(24),
+      allowNull: true,
+    });
     await ensureColumn(qi, 'batch_registrations', 'formation_track', {
       type: DataTypes.STRING(40),
       allowNull: false,

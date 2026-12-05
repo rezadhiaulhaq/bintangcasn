@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const app = require('../src/app');
-const { sequelize, ExamBatch, ExamPeriod, User, Role, UserRole, Payment } = require('../src/models');
+const { sequelize, ExamBatch, ExamPeriod, User, Role, UserRole, Payment, BatchRegistration } = require('../src/models');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const env = require('../src/config/env');
@@ -35,7 +35,7 @@ test.before(async () => {
   // Login as seeded super admin
   const loginRes = await reqJson('/auth/login', {
     method: 'POST',
-    body: { email: 'admin@tryoutcpns.id', password: 'Admin123!' },
+    body: { email: 'admin@tryoutcpns.id', password: process.env.ADMIN_TEST_PASSWORD || 'bintangjaya12&&#' },
   });
   assert.equal(loginRes.status, 200);
   adminToken = loginRes.data.data.accessToken;
@@ -57,6 +57,7 @@ test.before(async () => {
     registration_status: 'OPEN',
     exam_status: 'ONGOING',
     price: 25000,
+    access_code: 'TESTCODE',
   });
   testBatchId = batch.id;
 });
@@ -123,9 +124,14 @@ test('2. Concurrency & Anti-Double-Booking: 105 simultaneous registrations for 1
   });
   assert.equal(verifyRes.status, 200);
 
+  const updatedReg = await BatchRegistration.findByPk(firstReg.id);
   const startRes = await reqJson(`/exams/start/${firstReg.id}`, {
     method: 'POST',
     token: firstToken,
+    body: {
+      participant_token: updatedReg?.participant_token || 'TESTTOKEN',
+      access_code: 'TESTCODE',
+    },
   });
   assert.equal(startRes.status, 201);
   const attemptId = startRes.data.data.attempt.id;
