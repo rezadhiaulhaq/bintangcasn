@@ -52,6 +52,8 @@ const ExamBatch = sequelize.define('ExamBatch', {
   price: { type: DataTypes.INTEGER, allowNull: true },
   is_free: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
   schedule_mode: { type: DataTypes.ENUM('FIXED', 'FLEXIBLE'), allowNull: false, defaultValue: 'FIXED' },
+  access_code: { type: DataTypes.STRING(24), allowNull: true },
+  rules_json: { type: DataTypes.JSON, allowNull: true },
   reminder_sent: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
 }, {
   tableName: 'exam_batches',
@@ -69,6 +71,7 @@ const BatchRegistration = sequelize.define('BatchRegistration', {
   user_id: { type: DataTypes.UUID, allowNull: false },
   batch_id: { type: DataTypes.UUID, allowNull: false },
   registration_code: { type: DataTypes.STRING(40), allowNull: false, unique: true },
+  participant_token: { type: DataTypes.STRING(24), allowNull: true },
   status: {
     type: DataTypes.ENUM('RESERVED', 'WAITING_VERIFICATION', 'APPROVED', 'REJECTED', 'EXPIRED', 'CANCELLED'),
     defaultValue: 'RESERVED',

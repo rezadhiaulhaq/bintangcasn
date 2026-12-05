@@ -1,17 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import {
-  LayoutDashboard, Calendar, CreditCard, FileText, Trophy,
-  User as UserIcon, Clock, CheckCircle2, AlertTriangle, Upload, Play, Copy, Check, XCircle, Tag, Zap, MessageCircle
-} from 'lucide-react';
-import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts';
+import { User as UserIcon, Lock, CheckCircle2, AlertTriangle } from 'lucide-react';
 import DashboardLayout from '../../layouts/DashboardLayout';
-import Badge from '../../components/Badge';
-import Pagination from '../../components/Pagination';
-import api, { BASE_ORIGIN } from '../../services/api';
-import { getSocket } from '../../services/socket';
+import api from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
-import { formatRupiah, formatTimeShort, formatSeconds } from '../../utils/formatters';
 import { participantNav } from './participantNav';
 
 export default function ParticipantProfilePage() {
@@ -82,100 +73,127 @@ export default function ParticipantProfilePage() {
 
   return (
     <DashboardLayout title="Profil & Keamanan Akun" navItems={participantNav}>
-      <div className="grid md:grid-cols-2 gap-6 max-w-4xl">
+      <div className="grid lg:grid-cols-2 gap-6 items-start">
         <form onSubmit={handleSaveProfile} className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
-          <h3 className="font-bold text-slate-900">Informasi Akun</h3>
+          <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+            <UserIcon className="w-4 h-4 text-[#2563EB]" aria-hidden="true" />
+            <h3 className="font-extrabold text-[#1E2030]">Informasi Akun</h3>
+          </div>
           {profileMsg && (
-            <div className={`p-3 rounded-lg border text-xs ${profileMsg.type === 'success' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800'}`}>
+            <div className={`p-3 rounded-xl border text-xs font-semibold ${
+              profileMsg.type === 'success'
+                ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#15803D]'
+                : 'bg-[#FEE2E2] border-[#FECACA] text-[#B91C1C]'
+            }`}>
               {profileMsg.text}
             </div>
           )}
           <div>
-            <label className="block text-xs text-slate-500 mb-1">Nama Lengkap</label>
+            <label htmlFor="profile-name" className="block text-xs font-bold text-[#1E2030] mb-1.5">Nama Lengkap</label>
             <input
+              id="profile-name"
               required
               minLength={3}
               value={profileForm.full_name}
               onChange={(e) => setProfileForm((f) => ({ ...f, full_name: e.target.value }))}
-              className="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm"
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-[#2563EB]"
             />
           </div>
           <div>
-            <label className="block text-xs text-slate-500 mb-1">Email</label>
+            <label htmlFor="profile-email" className="block text-xs font-bold text-[#1E2030] mb-1.5">Email</label>
             <input
+              id="profile-email"
               disabled
               value={user?.email || ''}
-              className="w-full px-3.5 py-2 rounded-lg border border-slate-200 bg-slate-50 text-sm text-slate-500"
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-[#F8FAFC] text-sm font-telemetry text-[#525866]"
             />
           </div>
           <div>
-            <label className="block text-xs text-slate-500 mb-1">Nomor WhatsApp</label>
+            <label htmlFor="profile-wa" className="block text-xs font-bold text-[#1E2030] mb-1.5">Nomor WhatsApp</label>
             <input
+              id="profile-wa"
               required
               minLength={9}
               value={profileForm.whatsapp}
               onChange={(e) => setProfileForm((f) => ({ ...f, whatsapp: e.target.value }))}
-              className="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm"
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 text-sm font-telemetry outline-none focus:border-[#2563EB]"
             />
           </div>
           <div>
-            <p className="text-xs text-slate-500 mb-1">Status Verifikasi Email</p>
-            <Badge variant={user?.email_verified_at ? 'green' : 'yellow'}>
-              {user?.email_verified_at ? 'Terverifikasi' : 'Belum Terverifikasi'}
-            </Badge>
+            <p className="text-xs font-bold text-[#1E2030] mb-1.5">Status Verifikasi Email</p>
+            <span
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
+                user?.email_verified_at
+                  ? 'bg-[#ECFDF5] text-[#15803D] border-[#A7F3D0]'
+                  : 'bg-[#FEF9C3] text-[#854D0E] border-[#FDE047]'
+              }`}
+            >
+              {user?.email_verified_at ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
+              <span>{user?.email_verified_at ? 'Terverifikasi' : 'Belum Terverifikasi'}</span>
+            </span>
           </div>
           <button
             type="submit"
             disabled={savingProfile}
-            className="px-5 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 disabled:opacity-60"
+            className="min-h-[44px] px-6 rounded-full bg-[#2563EB] text-white text-sm font-bold hover:bg-[#1D4ED8] disabled:opacity-60 transition-colors"
           >
             {savingProfile ? 'Menyimpan...' : 'Simpan Profil'}
           </button>
         </form>
 
-        <form onSubmit={handleChangePassword} className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4 h-fit">
-          <h3 className="font-bold text-slate-900">Ganti Password</h3>
+        <form onSubmit={handleChangePassword} className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
+          <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+            <Lock className="w-4 h-4 text-[#2563EB]" aria-hidden="true" />
+            <h3 className="font-extrabold text-[#1E2030]">Ganti Password</h3>
+          </div>
           {pwMsg && (
-            <div className={`p-3 rounded-lg border text-xs ${pwMsg.type === 'success' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800'}`}>
+            <div className={`p-3 rounded-xl border text-xs font-semibold ${
+              pwMsg.type === 'success'
+                ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#15803D]'
+                : 'bg-[#FEE2E2] border-[#FECACA] text-[#B91C1C]'
+            }`}>
               {pwMsg.text}
             </div>
           )}
           <div>
-            <label className="block text-xs text-slate-500 mb-1">Password Saat Ini</label>
+            <label htmlFor="pw-current" className="block text-xs font-bold text-[#1E2030] mb-1.5">Password Saat Ini</label>
             <input
+              id="pw-current"
               type="password"
               required
               value={pwForm.current_password}
               onChange={(e) => setPwForm((f) => ({ ...f, current_password: e.target.value }))}
-              className="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm"
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-[#2563EB]"
             />
           </div>
           <div>
-            <label className="block text-xs text-slate-500 mb-1">Password Baru</label>
+            <label htmlFor="pw-new" className="block text-xs font-bold text-[#1E2030] mb-1.5">Password Baru</label>
             <input
+              id="pw-new"
               type="password"
               required
               minLength={8}
               value={pwForm.new_password}
               onChange={(e) => setPwForm((f) => ({ ...f, new_password: e.target.value }))}
               placeholder="Minimal 8 karakter"
-              className="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm"
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-[#2563EB]"
             />
           </div>
           <div>
-            <label className="block text-xs text-slate-500 mb-1">Konfirmasi Password Baru</label>
+            <label htmlFor="pw-confirm" className="block text-xs font-bold text-[#1E2030] mb-1.5">Konfirmasi Password Baru</label>
             <input
+              id="pw-confirm"
               type="password"
               required
               value={pwForm.confirm_password}
               onChange={(e) => setPwForm((f) => ({ ...f, confirm_password: e.target.value }))}
-              className="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm"
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-[#2563EB]"
             />
           </div>
           <button
             type="submit"
             disabled={savingPw}
-            className="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800 disabled:opacity-60"
+            className="min-h-[44px] px-6 rounded-full bg-[#1E2030] text-white text-sm font-bold hover:bg-slate-800 disabled:opacity-60 transition-colors"
           >
             {savingPw ? 'Memperbarui...' : 'Ubah Password'}
           </button>

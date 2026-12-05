@@ -1,8 +1,8 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
-  Clock, Wifi, WifiOff, ShieldAlert, Maximize, ChevronLeft,
-  ChevronRight, Flag, Send, Grid, X, RotateCcw, ZoomIn
+  Clock, Wifi, WifiOff, ShieldAlert, AlertTriangle, Maximize, ChevronLeft,
+  ChevronRight, Flag, Send, Grid, X, RotateCcw, ZoomIn, ChevronDown
 } from 'lucide-react';
 import api, { BASE_ORIGIN } from '../services/api';
 import { getSocket } from '../services/socket';
@@ -30,13 +30,15 @@ export default function CatExamPage() {
   const [online, setOnline] = useState(navigator.onLine);
   const [savingStatus, setSavingStatus] = useState('Tersimpan');
   const [policyAccepted, setPolicyAccepted] = useState(false);
-  const [warningMsg, setWarningMsg] = useState('');
+  const [violationModal, setViolationModal] = useState(null);
+  const [screenshotShield, setScreenshotShield] = useState(false);
   const [infoNotice, setInfoNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
   const [zoomImgUrl, setZoomImgUrl] = useState(null);
   const [fontSize, setFontSize] = useState('base'); // sm | base | lg
   const [mobileGridOpen, setMobileGridOpen] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
 
   const tokenStorageKey = `cpns_exam_token_${attemptId}`;
   const examTokenRef = useRef(location.state?.examToken || sessionStorage.getItem(tokenStorageKey) || '');
@@ -44,6 +46,7 @@ export default function CatExamPage() {
   const takeoverHandledRef = useRef(false);
   const questionTimeRef = useRef({});
   const dirtyTimeIdsRef = useRef(new Set());
+  const sirenRef = useRef({ ctx: null, osc: null, gain: null, timer: null, active: false });
 
   const offlineStorageKey = `cpns_offline_answers_${attemptId}`;
   const offlineQueueRef = useRef((() => {
@@ -55,6 +58,85 @@ export default function CatExamPage() {
     }
   })());
   const serverOffsetMsRef = useRef(0);
+
+  const unlockSirenAudio = useCallback(() => {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      if (!sirenRef.current.ctx) {
+        sirenRef.current.ctx = new AudioCtx();
+      }
+      if (sirenRef.current.ctx.state === 'suspended') {
+        sirenRef.current.ctx.resume().catch(() => {});
+      }
+      return sirenRef.current.ctx;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const stopSiren = useCallback(() => {
+    const s = sirenRef.current;
+    if (s.timer) {
+      clearInterval(s.timer);
+      s.timer = null;
+    }
+    if (s.osc) {
+      try {
+        s.osc.stop();
+        s.osc.disconnect();
+      } catch {
+        // ignore if already stopped
+      }
+      s.osc = null;
+    }
+    if (s.gain) {
+      try {
+        s.gain.disconnect();
+      } catch {
+        // ignore
+      }
+      s.gain = null;
+    }
+    s.active = false;
+  }, []);
+
+  const startSiren = useCallback(() => {
+    if (sirenRef.current.active) return;
+    const ctx = unlockSirenAudio();
+    if (!ctx) return;
+
+    try {
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.8, ctx.currentTime); // Fixed 80% volume, cannot be lowered
+      gain.connect(ctx.destination);
+
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(720, ctx.currentTime);
+      osc.connect(gain);
+      osc.start();
+
+      const sweep = () => {
+        const now = ctx.currentTime;
+        osc.frequency.cancelScheduledValues(now);
+        osc.frequency.setValueAtTime(720, now);
+        osc.frequency.linearRampToValueAtTime(1180, now + 0.45);
+        osc.frequency.linearRampToValueAtTime(720, now + 0.9);
+      };
+      sweep();
+      const timer = setInterval(sweep, 900);
+
+      sirenRef.current.osc = osc;
+      sirenRef.current.gain = gain;
+      sirenRef.current.timer = timer;
+      sirenRef.current.active = true;
+    } catch {
+      // ignore Web Audio failure
+    }
+  }, [unlockSirenAudio]);
+
+  useEffect(() => () => stopSiren(), [stopSiren]);
 
   const getExamHeaders = useCallback(() => (
     examTokenRef.current ? { 'x-exam-token': examTokenRef.current } : {}
@@ -277,16 +359,22 @@ export default function CatExamPage() {
           { headers: getExamHeaders() }
         );
         const { violation_count, warning_limit, auto_submitted } = res.data.data;
-        setWarningMsg(`Peringatan Pelanggaran (${violation_count}/${warning_limit}): ${details}`);
-        if (auto_submitted) {
-          localStorage.removeItem(offlineStorageKey);
-          sessionStorage.removeItem(tokenStorageKey);
-          alert('Batas pelanggaran terlampaui. Ujian Anda otomatis disubmit untuk review admin.');
-          navigate(`/exam/result/${attemptId}`);
-        }
+        startSiren();
+        setViolationModal({
+          message: details,
+          violationCount: violation_count,
+          warningLimit: warning_limit,
+          autoSubmitted: Boolean(auto_submitted),
+        });
       } catch (err) {
         handleSessionTakeover(err);
       }
+    };
+
+    const triggerScreenshotShield = () => {
+      setScreenshotShield(true);
+      navigator.clipboard?.writeText?.('').catch(() => {});
+      setTimeout(() => setScreenshotShield(false), 1800);
     };
 
     const onVisibilityChange = () => {
@@ -300,26 +388,78 @@ export default function CatExamPage() {
         reportViolation('FULLSCREEN_EXIT', 'Peserta keluar dari mode layar penuh (Fullscreen).');
       }
     };
-    const onCopy = (e) => {
+    const onCopyOrCut = (e) => {
       e.preventDefault();
-      reportViolation('COPY_PASTE', 'Percobaan copy/paste diblokir.');
+      reportViolation('COPY_PASTE', 'Percobaan menyalin teks soal diblokir.');
     };
-    const onContext = (e) => e.preventDefault();
+    const onContext = (e) => {
+      e.preventDefault();
+      reportViolation('CONTEXT_MENU', 'Klik kanan diblokir selama ujian berlangsung.');
+    };
+    const onBeforePrint = (e) => {
+      e.preventDefault();
+      reportViolation('PRINT_ATTEMPT', 'Percobaan mencetak atau menyimpan halaman ujian diblokir.');
+    };
+    const onKeyDown = (e) => {
+      const key = String(e.key || '').toLowerCase();
+      const isPrintScreen = e.key === 'PrintScreen' || e.code === 'PrintScreen';
+      const isMacScreenshot = e.metaKey && e.shiftKey && ['3', '4', '5', 's'].includes(key);
+      const isWinSnip = (e.metaKey || e.ctrlKey) && e.shiftKey && key === 's';
+      if (isPrintScreen || isMacScreenshot || isWinSnip) {
+        e.preventDefault();
+        triggerScreenshotShield();
+        reportViolation('PRINT_ATTEMPT', 'Percobaan screenshot layar terdeteksi dan diblokir.');
+        return;
+      }
+
+      const isDevTools =
+        e.key === 'F12' ||
+        ((e.ctrlKey || e.metaKey) && e.shiftKey && ['i', 'j', 'c'].includes(key));
+      if (isDevTools) {
+        e.preventDefault();
+        reportViolation('DEVTOOLS', 'Percobaan membuka Developer Tools diblokir.');
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && ['c', 'x', 'a', 's', 'p', 'u'].includes(key)) {
+        e.preventDefault();
+        if (key === 'p') {
+          reportViolation('PRINT_ATTEMPT', 'Percobaan mencetak halaman (Ctrl+P) diblokir.');
+        } else {
+          reportViolation('COPY_PASTE', 'Shortcut salin atau simpan halaman diblokir selama ujian.');
+        }
+      }
+    };
+    const onKeyUp = (e) => {
+      if (e.key === 'PrintScreen' || e.code === 'PrintScreen') {
+        e.preventDefault();
+        triggerScreenshotShield();
+        reportViolation('PRINT_ATTEMPT', 'Percobaan screenshot (PrintScreen) terdeteksi dan diblokir.');
+      }
+    };
 
     document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('blur', onBlur);
     document.addEventListener('fullscreenchange', onFullscreenChange);
-    document.addEventListener('copy', onCopy);
+    document.addEventListener('copy', onCopyOrCut);
+    document.addEventListener('cut', onCopyOrCut);
     document.addEventListener('contextmenu', onContext);
+    window.addEventListener('beforeprint', onBeforePrint);
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyUp, true);
 
     return () => {
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('blur', onBlur);
       document.removeEventListener('fullscreenchange', onFullscreenChange);
-      document.removeEventListener('copy', onCopy);
+      document.removeEventListener('copy', onCopyOrCut);
+      document.removeEventListener('cut', onCopyOrCut);
       document.removeEventListener('contextmenu', onContext);
+      window.removeEventListener('beforeprint', onBeforePrint);
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
     };
-  }, [policyAccepted, attemptId, navigate, getExamHeaders, handleSessionTakeover, offlineStorageKey, tokenStorageKey]);
+  }, [policyAccepted, attemptId, getExamHeaders, handleSessionTakeover, startSiren]);
 
   const selectOption = useCallback(async (optionLabel) => {
     const q = questions[currentIdx];
@@ -398,6 +538,7 @@ export default function CatExamPage() {
   }, [policyAccepted, questions, currentIdx, selectOption, toggleDoubtful]);
 
   const enterFullscreenAndStart = () => {
+    unlockSirenAudio();
     const el = document.documentElement;
     if (el.requestFullscreen) {
       el.requestFullscreen().catch(() => {});
@@ -406,30 +547,58 @@ export default function CatExamPage() {
   };
 
   if (loading) {
-    return <div className="min-h-screen flex items-center justify-center bg-slate-100 text-slate-600">Memuat ruang ujian CAT...</div>;
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F4F8FF] text-[#525866] text-sm font-semibold">
+        Memuat ruang ujian CAT...
+      </div>
+    );
   }
 
   if (!policyAccepted) {
     return (
-      <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4">
-        <div className="max-w-lg w-full bg-white rounded-2xl p-7 shadow-xl space-y-4">
-          <div className="flex items-center gap-2 text-blue-700 font-bold text-lg">
-            <ShieldAlert className="w-6 h-6" /> Tata Tertib & Kebijakan Anti-Cheating CAT
+      <div className="min-h-screen bg-[#F4F8FF] flex items-center justify-center p-4">
+        <div className="max-w-lg w-full bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-[0_24px_60px_-20px_rgba(30,64,175,0.16)] space-y-5">
+          <div className="flex items-center gap-2.5 text-[#1D4ED8] font-extrabold text-lg">
+            <ShieldAlert className="w-6 h-6 shrink-0" aria-hidden="true" />
+            <span>Tata Tertib & Kebijakan Ujian CAT</span>
           </div>
-          <ul className="text-sm text-slate-600 space-y-2 list-disc pl-5">
-            <li>Ujian wajib dijalankan dalam <strong>Mode Layar Penuh (Fullscreen)</strong>.</li>
-            <li>Dilarang berpindah tab, membuka aplikasi lain, menyalin teks (copy-paste), atau mencetak halaman ujian.</li>
-            <li>Setiap pelanggaran dicatat otomatis oleh sistem dan dikirim ke dashboard pengawas.</li>
-            <li>Melebihi batas peringatan dapat menyebabkan ujian <strong>otomatis disubmit</strong>.</li>
+          <div className="p-3.5 rounded-2xl bg-[#F4F8FF] border border-slate-200/80 grid grid-cols-2 gap-2.5 text-xs">
+            <div>
+              <p className="text-[#525866]">Tanggal & Sesi</p>
+              <p className="font-bold text-[#1E2030] font-telemetry mt-0.5">
+                {attemptInfo?.exam_date || '-'} · {attemptInfo?.start_time ? `${attemptInfo.start_time.slice(0, 5)}–${attemptInfo.end_time?.slice(0, 5)}` : ''} WIB
+              </p>
+            </div>
+            <div>
+              <p className="text-[#525866]">Nomor Peserta</p>
+              <p className="font-bold text-[#1E2030] font-telemetry mt-0.5">
+                {attemptInfo?.registration_code || '-'}
+              </p>
+            </div>
+          </div>
+          <ul className="text-sm text-[#525866] space-y-2.5 list-disc pl-5 leading-relaxed">
+            {(Array.isArray(attemptInfo?.rules) && attemptInfo.rules.length > 0
+              ? attemptInfo.rules
+              : [
+                  'Ujian dijalankan dalam Mode Layar Penuh (Fullscreen).',
+                  'Dilarang berpindah tab, membuka aplikasi lain, menyalin teks (copy-paste), atau mencetak halaman ujian.',
+                  'Setiap pelanggaran dicatat otomatis oleh sistem dan dikirim ke pengawas.',
+                  'Melebihi batas peringatan dapat menyebabkan ujian otomatis disubmit.',
+                ]
+            ).map((rule) => (
+              <li key={rule}>{rule}</li>
+            ))}
           </ul>
-          <div className="p-3 rounded-xl bg-blue-50 text-xs text-blue-800">
-            <strong>Shortcut Keyboard:</strong> Tombol <code>A–E</code> untuk memilih jawaban, <code>← / →</code> untuk pindah soal, <code>R</code> untuk Ragu-Ragu.
+          <div className="p-3.5 rounded-2xl bg-[#EFF6FF] border border-[#DBEAFE] text-xs text-[#1E40AF]">
+            <strong>Shortcut Keyboard:</strong> Tombol <code className="font-telemetry font-bold">A-E</code> memilih jawaban, <code className="font-telemetry font-bold">← / →</code> pindah soal, <code className="font-telemetry font-bold">R</code> tandai Ragu-Ragu.
           </div>
           <button
+            type="button"
             onClick={enterFullscreenAndStart}
-            className="w-full py-3 rounded-xl bg-blue-600 text-white font-bold hover:bg-blue-700 flex items-center justify-center gap-2"
+            className="w-full min-h-[46px] px-6 rounded-full bg-[#2563EB] text-white text-sm font-bold hover:bg-[#1D4ED8] transition-colors flex items-center justify-center gap-2"
           >
-            <Maximize className="w-4 h-4" /> Masuk Fullscreen & Mulai Mengerjakan
+            <Maximize className="w-4 h-4" aria-hidden="true" />
+            <span>Masuk Fullscreen & Mulai Ujian</span>
           </button>
         </div>
       </div>
@@ -447,21 +616,22 @@ export default function CatExamPage() {
     TKP: questions.findIndex((q) => q.category === 'TKP'),
   };
 
-  const textClass = fontSize === 'sm' ? 'text-sm' : fontSize === 'lg' ? 'text-lg sm:text-xl' : 'text-base sm:text-lg';
+  const textClass = fontSize === 'sm' ? 'text-sm' : fontSize === 'lg' ? 'text-lg sm:text-xl' : 'text-base sm:text-[17px]';
 
   const renderGrid = (onPick) => (
-    <div className="grid grid-cols-5 sm:grid-cols-10 lg:grid-cols-5 gap-1.5 max-h-[420px] overflow-y-auto pr-1">
+    <div className="grid grid-cols-5 sm:grid-cols-8 lg:grid-cols-5 gap-2 p-1.5 max-h-[360px] overflow-y-auto">
       {questions.map((q, idx) => {
-        let cls = 'bg-slate-100 text-slate-700 border-slate-200';
-        if (q.is_doubtful) cls = 'bg-amber-400 text-slate-950 border-amber-500';
-        else if (q.selected_option) cls = 'bg-emerald-500 text-white border-emerald-600';
-        if (idx === currentIdx) cls += ' ring-2 ring-blue-600 ring-offset-1';
+        let cls = 'bg-slate-100 text-[#1E2030] border-slate-200 hover:bg-slate-200/70';
+        if (q.is_doubtful) cls = 'bg-[#FEF9C3] text-[#854D0E] border-[#FDE047] hover:bg-[#FEF08A]';
+        else if (q.selected_option) cls = 'bg-[#ECFDF5] text-[#15803D] border-[#A7F3D0] hover:bg-[#D1FAE5]';
+        if (idx === currentIdx) cls += ' ring-2 ring-[#2563EB] ring-offset-1';
 
         return (
           <button
             key={q.question_id}
+            type="button"
             onClick={() => { setCurrentIdx(idx); if (onPick) onPick(); }}
-            className={`h-9 rounded-lg text-xs font-bold border transition ${cls}`}
+            className={`h-9 rounded-xl text-xs font-bold font-telemetry border transition ${cls}`}
           >
             {q.number}
           </button>
@@ -471,41 +641,126 @@ export default function CatExamPage() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-100 flex flex-col select-none">
-      {/* CAT Header */}
-      <header className="bg-slate-900 text-white px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30 shadow">
-        <div>
-          <p className="text-xs text-cyan-300 font-semibold">{attemptInfo?.batch_name || 'CAT SKD CPNS 2026'}</p>
-          <h1 className="text-sm sm:text-base font-bold">{user?.full_name}</h1>
-        </div>
-        <div className="flex items-center gap-2 sm:gap-4">
-          <span className={`hidden sm:inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full ${online ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}`}>
-            {online ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
-            {savingStatus}
-          </span>
-          <div className={`px-3.5 py-1.5 rounded-lg font-mono font-bold text-base sm:text-lg flex items-center gap-2 ${remainingSec < 300 ? 'bg-rose-600 animate-pulse' : 'bg-blue-700'}`}>
-            <Clock className="w-4 h-4" /> {formatSeconds(remainingSec)}
+    <div
+      onDragStart={(e) => e.preventDefault()}
+      className="min-h-screen bg-[#F4F8FF] text-[#1E2030] flex flex-col select-none print:hidden"
+    >
+      {screenshotShield && (
+        <div className="fixed inset-0 bg-[#0F172A] z-[70] flex items-center justify-center p-6 text-center text-white">
+          <div className="max-w-sm space-y-2">
+            <ShieldAlert className="w-10 h-10 text-[#F87171] mx-auto" />
+            <p className="font-extrabold text-lg">Screenshot Diblokir</p>
+            <p className="text-xs text-slate-300">Tangkapan layar dan penyalinan soal tidak diizinkan selama ujian berlangsung.</p>
           </div>
-          <button
-            onClick={() => setMobileGridOpen(true)}
-            className="lg:hidden px-3 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-bold flex items-center gap-1"
-          >
-            <Grid className="w-4 h-4" /> {answeredCount}/{questions.length}
-          </button>
-          <button
-            onClick={() => setConfirmModalOpen(true)}
-            disabled={submitting}
-            className="px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm flex items-center gap-1.5"
-          >
-            <Send className="w-3.5 h-3.5" /> Selesai
-          </button>
+        </div>
+      )}
+      {/* CAT Header */}
+      <header className="bg-white border-b border-slate-200/80 px-4 sm:px-6 py-3 sticky top-0 z-30">
+        <div className="w-full flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-[#2563EB] truncate">
+              Batch: {attemptInfo?.batch_name || 'CAT SKD CPNS 2026'}
+            </p>
+            <h1 className="text-sm sm:text-base font-extrabold text-[#1E2030] truncate">
+              Nama: {user?.full_name || '-'}
+            </h1>
+          </div>
+
+          <div className="flex items-center gap-2 sm:gap-3">
+            <span className={`hidden sm:inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full border ${
+              online
+                ? 'bg-[#ECFDF5] text-[#15803D] border-[#A7F3D0]'
+                : 'bg-[#FEE2E2] text-[#B91C1C] border-[#FECACA]'
+            }`}>
+              {online ? <Wifi className="w-3.5 h-3.5" aria-hidden="true" /> : <WifiOff className="w-3.5 h-3.5" aria-hidden="true" />}
+              <span>{savingStatus}</span>
+            </span>
+
+            <div className={`px-3.5 py-1.5 rounded-full font-telemetry font-extrabold text-sm sm:text-base flex items-center gap-2 text-white ${
+              remainingSec < 300 ? 'bg-[#DC2626] animate-pulse' : 'bg-[#2563EB]'
+            }`}>
+              <Clock className="w-4 h-4" aria-hidden="true" />
+              <span>{formatSeconds(remainingSec)}</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setMobileGridOpen(true)}
+              className="lg:hidden min-h-[38px] px-3 rounded-full border border-slate-200 bg-white text-[#1E2030] text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              <Grid className="w-3.5 h-3.5 text-[#2563EB]" aria-hidden="true" />
+              <span className="font-telemetry">{answeredCount}/{questions.length}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setConfirmModalOpen(true)}
+              disabled={submitting}
+              className="min-h-[38px] px-4 rounded-full bg-[#15803D] hover:bg-[#166534] text-white font-bold text-xs sm:text-sm inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Send className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Kumpulkan</span>
+            </button>
+          </div>
         </div>
       </header>
 
-      {/* Progress & Section Tabs Bar */}
-      <div className="bg-white border-b border-slate-200 px-4 sm:px-6 py-2.5">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
+      {/* Inline Participant Metadata (No Duplicates) */}
+      <div className="w-full bg-white border-b border-slate-200/80 px-4 sm:px-6 py-2.5">
+        <div className="w-full grid grid-cols-3 gap-x-4 gap-y-2 text-xs">
+          <div>
+            <span className="text-[11px] text-[#525866] block">Tanggal</span>
+            <span className="font-bold text-[#1E2030] font-telemetry">{attemptInfo?.exam_date || '-'}</span>
+          </div>
+          <div>
+            <span className="text-[11px] text-[#525866] block">Sesi</span>
+            <span className="font-bold text-[#1E2030] font-telemetry">
+              {attemptInfo?.start_time ? `${attemptInfo.start_time.slice(0, 5)}–${attemptInfo.end_time?.slice(0, 5)} WIB` : (attemptInfo?.batch_name || '-')}
+            </span>
+          </div>
+          <div>
+            <span className="text-[11px] text-[#525866] block">Nomor Peserta</span>
+            <span className="font-bold text-[#1D4ED8] font-telemetry">{attemptInfo?.registration_code || '-'}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Full-Width Soft-Red Tata Tertib Dropdown Section */}
+      {Array.isArray(attemptInfo?.rules) && attemptInfo.rules.length > 0 && (
+        <div className="w-full bg-[#FEE2E2] text-[#B91C1C] border-b border-[#FECACA] px-4 sm:px-6 text-xs">
+          <button
+            type="button"
+            onClick={() => setRulesOpen((prev) => !prev)}
+            aria-expanded={rulesOpen}
+            className="w-full py-2.5 flex items-center justify-between gap-3 text-left font-extrabold"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Tata Tertib Ujian ({attemptInfo.rules.length} poin)</span>
+            </span>
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold">
+              <span>{rulesOpen ? 'Tutup' : 'Lihat'}</span>
+              <ChevronDown
+                className={`w-4 h-4 transition-transform ${rulesOpen ? 'rotate-180' : ''}`}
+                aria-hidden="true"
+              />
+            </span>
+          </button>
+
+          {rulesOpen && (
+            <ol className="pb-3 pt-1 grid sm:grid-cols-2 gap-x-6 gap-y-1 list-decimal pl-4 leading-relaxed border-t border-[#FECACA]">
+              {attemptInfo.rules.map((rule, idx) => (
+                <li key={idx}>{rule}</li>
+              ))}
+            </ol>
+          )}
+        </div>
+      )}
+
+      {/* Progress & Subtest Tabs Bar (Below Tata Tertib, Full Width) */}
+      <div className="bg-white/95 border-b border-slate-200/80 px-4 sm:px-6 py-2.5">
+        <div className="w-full flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 overflow-x-auto">
             {['TWK', 'TIU', 'TKP'].map((cat) => {
               const startIdx = sectionStarts[cat];
               if (startIdx < 0) return null;
@@ -515,9 +770,12 @@ export default function CatExamPage() {
               return (
                 <button
                   key={cat}
+                  type="button"
                   onClick={() => setCurrentIdx(startIdx)}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold border transition ${
-                    isActive ? 'bg-blue-600 text-white border-blue-600' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  className={`min-h-[34px] px-3.5 rounded-full text-xs font-bold font-telemetry border transition-colors whitespace-nowrap ${
+                    isActive
+                      ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                      : 'bg-[#F4F8FF] text-[#525866] border-slate-200 hover:text-[#1E2030]'
                   }`}
                 >
                   {cat} ({catDone}/{catQs.length})
@@ -527,18 +785,21 @@ export default function CatExamPage() {
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500">
-              <span>Progres: <strong>{progressPct}%</strong></span>
-              <div className="w-28 h-2 bg-slate-100 rounded-full overflow-hidden">
-                <div className="h-full bg-emerald-500 transition-all" style={{ width: `${progressPct}%` }} />
+            <div className="hidden sm:flex items-center gap-2 text-xs text-[#525866]">
+              <span>Progres: <strong className="text-[#1E2030] font-telemetry">{progressPct}%</strong></span>
+              <div className="w-28 h-2 bg-slate-200 rounded-full overflow-hidden">
+                <div className="h-full bg-[#2563EB] transition-all" style={{ width: `${progressPct}%` }} />
               </div>
             </div>
-            <div className="flex items-center border border-slate-200 rounded-lg overflow-hidden text-xs">
+            <div className="inline-flex items-center border border-slate-200 rounded-full overflow-hidden text-xs bg-white">
               {[{ k: 'sm', l: 'A-' }, { k: 'base', l: 'A' }, { k: 'lg', l: 'A+' }].map((f) => (
                 <button
                   key={f.k}
+                  type="button"
                   onClick={() => setFontSize(f.k)}
-                  className={`px-2.5 py-1 font-bold ${fontSize === f.k ? 'bg-slate-900 text-white' : 'bg-white text-slate-600'}`}
+                  className={`px-3 py-1.5 font-bold transition-colors ${
+                    fontSize === f.k ? 'bg-[#1E2030] text-white' : 'bg-white text-[#525866] hover:text-[#1E2030]'
+                  }`}
                 >
                   {f.l}
                 </button>
@@ -548,36 +809,74 @@ export default function CatExamPage() {
         </div>
       </div>
 
-      {warningMsg && (
-        <div className="bg-rose-600 text-white px-4 py-2 text-xs sm:text-sm font-semibold flex items-center justify-between">
-          <span>{warningMsg}</span>
-          <button onClick={() => setWarningMsg('')} className="underline text-xs">Tutup</button>
+      {violationModal && (
+        <div className="fixed inset-0 bg-[#1E2030]/75 backdrop-blur-[2px] z-[60] flex items-center justify-center p-4" role="alertdialog" aria-modal="true">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-5 shadow-[0_24px_60px_-18px_rgba(220,38,38,0.45)] border-2 border-[#DC2626]">
+            <div className="flex items-start gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-[#FEE2E2] text-[#DC2626] flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-6 h-6" />
+              </div>
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#DC2626]">
+                  Peringatan Pelanggaran ({violationModal.violationCount}/{violationModal.warningLimit})
+                </p>
+                <h3 className="text-lg font-extrabold text-[#1E2030] mt-0.5">
+                  {violationModal.autoSubmitted ? 'Batas Pelanggaran Terlampaui' : 'Pelanggaran Terdeteksi!'}
+                </h3>
+              </div>
+            </div>
+
+            <p className="text-sm text-[#334155] leading-relaxed bg-[#FEF2F2] border border-[#FECACA] rounded-2xl p-3.5">
+              {violationModal.autoSubmitted
+                ? `${violationModal.message} Batas pelanggaran telah terlampaui sehingga ujian Anda otomatis disubmit.`
+                : violationModal.message}
+            </p>
+
+            <button
+              type="button"
+              onClick={() => {
+                const shouldFinish = violationModal.autoSubmitted;
+                stopSiren();
+                setViolationModal(null);
+                if (shouldFinish) {
+                  localStorage.removeItem(offlineStorageKey);
+                  sessionStorage.removeItem(tokenStorageKey);
+                  navigate(`/exam/result/${attemptId}`);
+                } else if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+                  document.documentElement.requestFullscreen().catch(() => {});
+                }
+              }}
+              className="w-full py-3 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white font-bold text-sm transition cursor-pointer"
+            >
+              OK
+            </button>
+          </div>
         </div>
       )}
 
       {infoNotice && (
-        <div className="bg-blue-600 text-white px-4 py-2 text-xs sm:text-sm font-semibold flex items-center justify-between">
+        <div className="bg-[#2563EB] text-white px-4 py-2 text-xs sm:text-sm font-semibold flex items-center justify-between">
           <span>{infoNotice}</span>
-          <button onClick={() => setInfoNotice('')} className="underline text-xs">Tutup</button>
+          <button type="button" onClick={() => setInfoNotice('')} className="underline text-xs font-bold">Tutup</button>
         </div>
       )}
 
       {/* Main Layout */}
-      <div className="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-6 grid lg:grid-cols-4 gap-5">
-        {/* Question Area */}
-        <div className="lg:col-span-3 bg-white rounded-2xl border border-slate-200 p-5 sm:p-7 flex flex-col justify-between">
+      <main className="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-6 grid lg:grid-cols-4 gap-5 items-start">
+        {/* Question Area (Compact h-fit, no empty white void) */}
+        <div className="lg:col-span-3 bg-white rounded-3xl border border-slate-200/80 shadow-[0_14px_34px_-16px_rgba(30,64,175,0.08)] p-5 sm:p-7 h-fit">
           {currentQ && (
             <div>
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-5">
-                <span className="px-3 py-1 rounded-lg bg-blue-50 text-blue-700 font-bold text-sm">
-                  Soal No. {currentQ.number} • {currentQ.category}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3.5 mb-5">
+                <span className="px-3 py-1 rounded-full bg-[#EFF6FF] text-[#1D4ED8] font-extrabold text-xs sm:text-sm font-telemetry">
+                  Soal No. {currentQ.number} · {currentQ.category}
                 </span>
-                <span className="text-xs text-slate-500">{currentQ.subcategory}</span>
+                <span className="text-xs font-semibold text-[#525866]">{currentQ.subcategory}</span>
               </div>
 
               <RichContent
                 text={currentQ.question_text}
-                className={`text-slate-900 leading-relaxed font-medium ${textClass}`}
+                className={`text-[#1E2030] leading-relaxed font-medium ${textClass}`}
               />
 
               {currentQ.image_url && (
@@ -585,41 +884,42 @@ export default function CatExamPage() {
                   <button
                     type="button"
                     onClick={() => setZoomImgUrl(resolveImg(currentQ.image_url))}
-                    className="group relative inline-block rounded-xl border border-slate-200 overflow-hidden bg-slate-50"
+                    className="group relative inline-block rounded-2xl border border-slate-200 overflow-hidden bg-[#F4F8FF]"
                   >
                     <img
                       src={resolveImg(currentQ.image_url)}
                       alt={`Gambar Soal ${currentQ.number}`}
                       className="max-h-72 object-contain"
                     />
-                    <span className="absolute bottom-2 right-2 px-2 py-1 rounded-md bg-slate-900/75 text-white text-[11px] font-semibold flex items-center gap-1 opacity-90 group-hover:opacity-100">
+                    <span className="absolute bottom-2 right-2 px-2.5 py-1 rounded-full bg-[#1E2030]/80 text-white text-[11px] font-bold flex items-center gap-1">
                       <ZoomIn className="w-3 h-3" /> Perbesar
                     </span>
                   </button>
                 </div>
               )}
 
-              <div className="mt-6 space-y-3">
+              <div className="mt-6 space-y-2.5">
                 {currentQ.options.map((opt) => {
                   const selected = currentQ.selected_option === opt.option_label;
                   return (
                     <button
                       key={opt.option_label}
+                      type="button"
                       onClick={() => selectOption(opt.option_label)}
-                      className={`w-full text-left p-4 rounded-xl border transition flex items-start gap-3 ${
+                      className={`w-full text-left p-3.5 sm:p-4 rounded-2xl border transition-all flex items-start gap-3.5 ${
                         selected
-                          ? 'border-blue-600 bg-blue-50/80 ring-2 ring-blue-200'
-                          : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+                          ? 'border-[#2563EB] bg-[#EFF6FF] ring-2 ring-[#2563EB]/20'
+                          : 'border-slate-200 bg-white hover:border-[#93C5FD] hover:bg-[#F8FAFF]'
                       }`}
                     >
-                      <span className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold text-sm shrink-0 ${
-                        selected ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700'
+                      <span className={`w-8 h-8 rounded-xl flex items-center justify-center font-extrabold text-xs sm:text-sm shrink-0 transition-colors ${
+                        selected ? 'bg-[#2563EB] text-white' : 'bg-[#F4F8FF] text-[#1E2030] border border-slate-200'
                       }`}>
                         {opt.display_label}
                       </span>
-                      <div className="flex-1 space-y-2">
+                      <div className="flex-1 space-y-2 pt-0.5">
                         {opt.option_text && (
-                          <div className={`text-slate-800 pt-0.5 ${fontSize === 'lg' ? 'text-base sm:text-lg' : 'text-sm sm:text-base'}`}>
+                          <div className={`text-[#1E2030] leading-relaxed ${fontSize === 'lg' ? 'text-base sm:text-lg' : 'text-sm sm:text-base'}`}>
                             <RichContent text={opt.option_text} inline />
                           </div>
                         )}
@@ -631,7 +931,7 @@ export default function CatExamPage() {
                               e.stopPropagation();
                               setZoomImgUrl(resolveImg(opt.image_url));
                             }}
-                            className="max-h-36 object-contain rounded-lg border border-slate-200 bg-white p-1"
+                            className="max-h-36 object-contain rounded-xl border border-slate-200 bg-white p-1"
                           />
                         )}
                       </div>
@@ -643,130 +943,236 @@ export default function CatExamPage() {
           )}
 
           {/* Navigation Buttons */}
-          <div className="mt-8 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="mt-6 pt-5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
             <button
+              type="button"
               disabled={currentIdx === 0}
               onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
-              className="px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 disabled:opacity-40 flex items-center gap-1"
+              className="min-h-[44px] px-4 rounded-full border border-slate-200 bg-white text-xs sm:text-sm font-bold text-[#1E2030] hover:bg-slate-50 disabled:opacity-40 inline-flex items-center gap-1.5"
             >
-              <ChevronLeft className="w-4 h-4" /> Sebelumnya
+              <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+              <span>Sebelumnya</span>
             </button>
 
             <div className="flex items-center gap-2">
               {currentQ?.selected_option && (
                 <button
+                  type="button"
                   onClick={() => selectOption(null)}
-                  className="px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 flex items-center gap-1"
+                  className="min-h-[44px] px-3.5 rounded-full border border-slate-200 bg-white text-xs font-bold text-[#525866] hover:bg-slate-50 inline-flex items-center gap-1.5"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" /> Kosongkan
+                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Kosongkan</span>
                 </button>
               )}
               <button
+                type="button"
                 onClick={toggleDoubtful}
-                className={`px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-1.5 border ${
+                className={`min-h-[44px] px-4 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 border transition-colors ${
                   currentQ?.is_doubtful
-                    ? 'bg-amber-500 text-white border-amber-500'
-                    : 'bg-amber-50 text-amber-700 border-amber-200'
+                    ? 'bg-[#F59E0B] text-white border-[#F59E0B]'
+                    : 'bg-[#FEF9C3] text-[#854D0E] border-[#FDE047] hover:bg-[#FEF08A]'
                 }`}
               >
-                <Flag className="w-4 h-4" /> Ragu-Ragu
+                <Flag className="w-4 h-4" aria-hidden="true" />
+                <span>Ragu-Ragu</span>
               </button>
             </div>
 
-            <button
-              disabled={currentIdx >= questions.length - 1}
-              onClick={() => setCurrentIdx((i) => Math.min(questions.length - 1, i + 1))}
-              className="px-4 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold disabled:opacity-40 flex items-center gap-1"
-            >
-              Berikutnya <ChevronRight className="w-4 h-4" />
-            </button>
+            {currentIdx >= questions.length - 1 ? (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setConfirmModalOpen(true)}
+                className="min-h-[44px] px-5 rounded-full bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold shadow-[0_8px_20px_-4px_rgba(21,128,61,0.55)] inline-flex items-center gap-1.5 transition-colors"
+              >
+                <Send className="w-4 h-4" aria-hidden="true" />
+                <span>Kumpulkan</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setCurrentIdx((i) => Math.min(questions.length - 1, i + 1))}
+                className="min-h-[44px] px-5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 transition-colors"
+              >
+                <span>Berikutnya</span>
+                <ChevronRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+            )}
           </div>
         </div>
 
         {/* Desktop Sidebar */}
-        <div className="hidden lg:block bg-white rounded-2xl border border-slate-200 p-4 h-fit">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="font-bold text-sm text-slate-900">Navigasi Soal</h3>
-            <span className="text-xs font-semibold text-blue-600">{answeredCount}/{questions.length}</span>
+        <aside className="hidden lg:block bg-white rounded-3xl border border-slate-200/80 shadow-[0_14px_34px_-16px_rgba(30,64,175,0.08)] p-5 h-fit sticky top-32">
+          <div className="flex items-center justify-between mb-3.5">
+            <h3 className="font-extrabold text-sm text-[#1E2030]">Navigasi Soal</h3>
+            <span className="text-xs font-bold font-telemetry text-[#2563EB]">{answeredCount}/{questions.length}</span>
           </div>
           {renderGrid(null)}
-          <div className="mt-4 pt-3 border-t border-slate-100 grid grid-cols-3 gap-1 text-[11px] text-slate-600">
-            <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-emerald-500 inline-block" /> {answeredCount}</span>
-            <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-amber-400 inline-block" /> {doubtfulCount}</span>
-            <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-slate-200 inline-block" /> {questions.length - answeredCount}</span>
+          <div className="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] font-semibold text-[#525866] whitespace-nowrap">
+            <span className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#16A34A] shrink-0" aria-hidden="true" />
+              <span className="font-telemetry">Isi: {answeredCount}</span>
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#FBBF24] shrink-0" aria-hidden="true" />
+              <span className="font-telemetry">Ragu: {doubtfulCount}</span>
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-slate-300 shrink-0" aria-hidden="true" />
+              <span className="font-telemetry">Kosong: {questions.length - answeredCount}</span>
+            </span>
           </div>
-        </div>
-      </div>
+        </aside>
+      </main>
 
       {/* Mobile Navigation Drawer */}
       {mobileGridOpen && (
-        <div className="fixed inset-0 bg-slate-900/60 z-50 lg:hidden flex items-end">
-          <div className="bg-white w-full rounded-t-2xl p-5 max-h-[80vh] overflow-y-auto space-y-3">
+        <div className="fixed inset-0 bg-[#1E2030]/60 backdrop-blur-[1px] z-50 lg:hidden flex items-end">
+          <div className="bg-white w-full rounded-t-3xl p-5 max-h-[80vh] overflow-y-auto space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-slate-900">Navigasi Soal ({answeredCount}/{questions.length})</h3>
-              <button onClick={() => setMobileGridOpen(false)} className="p-1.5 rounded-lg bg-slate-100"><X className="w-4 h-4" /></button>
+              <h3 className="font-extrabold text-[#1E2030]">Navigasi Soal ({answeredCount}/{questions.length})</h3>
+              <button
+                type="button"
+                onClick={() => setMobileGridOpen(false)}
+                aria-label="Tutup navigasi soal"
+                className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-slate-100 text-[#525866]"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
             {renderGrid(() => setMobileGridOpen(false))}
+            <div className="pt-3 border-t border-slate-100 grid grid-cols-3 gap-2 text-xs font-semibold text-[#525866]">
+              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#16A34A]" /> Isi: {answeredCount}</span>
+              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#FBBF24]" /> Ragu: {doubtfulCount}</span>
+              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-slate-300" /> Kosong: {questions.length - answeredCount}</span>
+            </div>
           </div>
         </div>
       )}
 
       {/* Custom Submit Confirmation Modal (prevents WINDOW_BLUR violation) */}
-      {confirmModalOpen && (
-        <div className="fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
-            <h3 className="text-lg font-extrabold text-slate-900">Akhiri Sesi Ujian?</h3>
-            <p className="text-sm text-slate-600">
-              Setelah disubmit, seluruh jawaban Anda akan langsung dikunci dan dinilai sesuai standar SKD CPNS.
-            </p>
-            <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-                <p className="text-xs text-emerald-700 font-semibold">Terjawab</p>
-                <p className="text-xl font-extrabold text-emerald-800">{answeredCount}</p>
+      {confirmModalOpen && (() => {
+        const emptyCount = questions.length - answeredCount;
+        const hasWarning = doubtfulCount > 0 || emptyCount > 0;
+        let warningDetail = '';
+        if (doubtfulCount > 0 && emptyCount > 0) {
+          warningDetail = `Masih terdapat ${doubtfulCount} soal Ragu-Ragu dan ${emptyCount} soal Kosong. Silakan cek kembali sebelum mengumpulkan jawaban.`;
+        } else if (doubtfulCount > 0) {
+          warningDetail = `Masih terdapat ${doubtfulCount} soal bertanda Ragu-Ragu. Silakan cek kembali sebelum mengumpulkan jawaban.`;
+        } else if (emptyCount > 0) {
+          warningDetail = `Masih terdapat ${emptyCount} soal Kosong (belum dijawab). Silakan cek kembali sebelum mengumpulkan jawaban.`;
+        }
+
+        return (
+          <div className="fixed inset-0 bg-[#1E2030]/70 backdrop-blur-[2px] z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+            <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-5 shadow-[0_24px_60px_-18px_rgba(30,64,175,0.35)] border border-slate-200">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#2563EB]">Konfirmasi Pengumpulan</p>
+                  <h3 className="text-lg font-extrabold text-[#1E2030] mt-0.5">
+                    {hasWarning ? 'Kumpulkan Jawaban Ujian?' : 'Apakah Anda Yakin Ingin Mengumpulkan?'}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => setConfirmModalOpen(false)}
+                  aria-label="Tutup modal konfirmasi"
+                  className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-slate-100 text-[#525866] hover:bg-slate-200"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
-                <p className="text-xs text-amber-700 font-semibold">Ragu-Ragu</p>
-                <p className="text-xl font-extrabold text-amber-800">{doubtfulCount}</p>
+
+              <p className="text-sm text-[#525866] leading-relaxed">
+                {hasWarning
+                  ? 'Setelah dikumpulkan, seluruh jawaban Anda akan langsung dikunci dan dinilai sesuai standar SKD CPNS.'
+                  : `Seluruh ${questions.length} soal telah terjawab tanpa tanda ragu-ragu. Setelah dikumpulkan, seluruh jawaban Anda akan langsung dikunci dan dinilai sesuai standar SKD CPNS.`}
+              </p>
+
+              <div className="grid grid-cols-3 gap-2.5 text-center">
+                <div className="p-3 rounded-2xl bg-[#ECFDF5] border border-[#A7F3D0]">
+                  <p className="text-xs text-[#15803D] font-bold">Terjawab</p>
+                  <p className="text-xl font-extrabold font-telemetry text-[#15803D] mt-0.5">{answeredCount}</p>
+                </div>
+                <div className="p-3 rounded-2xl bg-[#FEF9C3] border border-[#FDE047]">
+                  <p className="text-xs text-[#854D0E] font-bold">Ragu-Ragu</p>
+                  <p className="text-xl font-extrabold font-telemetry text-[#854D0E] mt-0.5">{doubtfulCount}</p>
+                </div>
+                <div className="p-3 rounded-2xl bg-slate-100 border border-slate-200">
+                  <p className="text-xs text-[#525866] font-bold">Kosong</p>
+                  <p className="text-xl font-extrabold font-telemetry text-[#1E2030] mt-0.5">{emptyCount}</p>
+                </div>
               </div>
-              <div className="p-3 rounded-xl bg-slate-100 border border-slate-200">
-                <p className="text-xs text-slate-600 font-semibold">Kosong</p>
-                <p className="text-xl font-extrabold text-slate-800">{questions.length - answeredCount}</p>
+
+              {hasWarning && (
+                <div className="p-3.5 rounded-2xl bg-[#FEE2E2] border border-[#FECACA] text-[#B91C1C] text-xs font-semibold flex items-start gap-2.5 leading-relaxed">
+                  <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>{warningDetail}</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2.5 pt-1">
+                {hasWarning ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => setConfirmModalOpen(false)}
+                      className="min-h-[44px] px-4 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs sm:text-sm font-bold shadow-[0_8px_20px_-4px_rgba(37,99,235,0.45)] transition-colors"
+                    >
+                      Cek Kembali
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => handleSubmitExam(false)}
+                      className="min-h-[44px] px-4 rounded-full border border-slate-200 bg-white text-[#525866] text-xs sm:text-sm font-bold hover:bg-slate-50 disabled:opacity-60 inline-flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <Send className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{submitting ? 'Memproses...' : 'Ya, Kumpulkan'}</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => setConfirmModalOpen(false)}
+                      className="min-h-[44px] px-4 rounded-full border border-slate-200 bg-white text-xs sm:text-sm font-bold text-[#1E2030] hover:bg-slate-50 transition-colors"
+                    >
+                      Cek Kembali
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => handleSubmitExam(false)}
+                      className="min-h-[44px] px-4 rounded-full bg-[#15803D] text-white text-xs sm:text-sm font-bold hover:bg-[#166534] shadow-[0_8px_20px_-4px_rgba(21,128,61,0.45)] disabled:opacity-60 inline-flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <Send className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{submitting ? 'Memproses...' : 'Ya, Kumpulkan'}</span>
+                    </button>
+                  </>
+                )}
               </div>
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => setConfirmModalOpen(false)}
-                className="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Kembali Mengerjakan
-              </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => handleSubmitExam(false)}
-                className="px-5 py-2 rounded-xl bg-emerald-600 text-white text-sm font-bold hover:bg-emerald-700 disabled:opacity-60"
-              >
-                {submitting ? 'Memproses...' : 'Ya, Akhiri & Nilai'}
-              </button>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Image Zoom Modal */}
       {zoomImgUrl && (
         <div
-          className="fixed inset-0 bg-slate-900/80 z-50 flex items-center justify-center p-4"
+          className="fixed inset-0 bg-[#1E2030]/80 z-50 flex items-center justify-center p-4"
           onClick={() => setZoomImgUrl(null)}
         >
-          <div className="bg-white p-3 rounded-2xl max-w-3xl w-full" onClick={(e) => e.stopPropagation()}>
-            <img src={zoomImgUrl} alt="Perbesar Gambar Soal" className="w-full max-h-[80vh] object-contain rounded-xl" />
+          <div className="bg-white p-4 rounded-3xl max-w-3xl w-full" onClick={(e) => e.stopPropagation()}>
+            <img src={zoomImgUrl} alt="Perbesar Gambar Soal" className="w-full max-h-[80vh] object-contain rounded-2xl" />
             <button
               type="button"
               onClick={() => setZoomImgUrl(null)}
-              className="mt-3 w-full py-2 rounded-xl bg-slate-900 text-white text-sm font-semibold"
+              className="mt-3 w-full min-h-[44px] rounded-full bg-[#1E2030] text-white text-sm font-bold"
             >
               Tutup Gambar
             </button>

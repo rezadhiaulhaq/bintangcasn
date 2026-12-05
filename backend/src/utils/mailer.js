@@ -95,7 +95,7 @@ async function sendPasswordResetEmail(user, token) {
   });
 }
 
-async function sendPaymentConfirmedEmail(user, payment, batch) {
+async function sendPaymentConfirmedEmail(user, payment, batch, registration = null) {
   return sendMail({
     to: user.email,
     subject: `Pembayaran Disetujui (${payment.transaction_code}) - Tryout CPNS`,
@@ -104,10 +104,13 @@ async function sendPaymentConfirmedEmail(user, payment, batch) {
       <p>Halo <strong>${user.full_name}</strong>,</p>
       <p>Pembayaran Anda untuk <strong>${batch.name}</strong> pada tanggal <strong>${batch.exam_date}</strong> (${batch.start_time.slice(0, 5)}–${batch.end_time.slice(0, 5)} WIB) telah <strong>DISETUJUI</strong>.</p>
       <table style="width:100%; border-collapse:collapse; margin:16px 0; font-size:14px;">
+        <tr><td style="padding:6px 0; color:#64748b;">Nomor Peserta</td><td style="font-weight:600; font-family:monospace;">${registration?.registration_code || '-'}</td></tr>
+        <tr><td style="padding:6px 0; color:#64748b;">Token Peserta (Khusus Anda & Jadwal Ini)</td><td style="font-weight:700; color:#1d4ed8; font-family:monospace;">${registration?.participant_token || '-'}</td></tr>
+        <tr><td style="padding:6px 0; color:#64748b;">Kode Akses Batch (Sama untuk 1 Batch)</td><td style="font-weight:700; color:#0f766e; font-family:monospace;">${batch.access_code || '-'}</td></tr>
         <tr><td style="padding:6px 0; color:#64748b;">Kode Transaksi</td><td style="font-weight:600;">${payment.transaction_code}</td></tr>
         <tr><td style="padding:6px 0; color:#64748b;">Nominal</td><td style="font-weight:600;">Rp${payment.total_amount.toLocaleString('id-ID')}</td></tr>
       </table>
-      <p>Silakan login ke dashboard peserta dan bersiap 15 menit sebelum jadwal ujian dimulai.</p>
+      <p>Simpan <strong>Token Peserta</strong> dan <strong>Kode Akses Batch</strong> di atas untuk verifikasi saat masuk ruang ujian. Login tetap menggunakan email dan password Anda.</p>
     `,
   });
 }

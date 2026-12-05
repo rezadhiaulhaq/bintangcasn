@@ -25,6 +25,7 @@ const { finalizeAndScoreAttempt } = require('../services/scoringService');
 const { generateCertificateBuffer } = require('../services/certificateService');
 const { getFormationTrackConfigs } = require('../utils/formationTracks');
 const { logAudit } = require('../utils/auditLogger');
+const { DEFAULT_BATCH_RULES } = require('../utils/batchDefaults');
 
 function computeBatchWindow(batch) {
   const startDt = new Date(`${batch.exam_date}T${batch.start_time}+07:00`);
@@ -142,15 +143,28 @@ async function startOrResumeExam(req, res) {
     });
 
     if (attempt) {
+      const isTestingBypass =
+        batch.schedule_mode === 'FLEXIBLE' &&
+        String(batch.name || '').toLowerCase().includes('testing') &&
+        now <= new Date(`${batch.exam_date}T23:59:59+07:00`);
+
       if (attempt.status !== 'IN_PROGRESS') {
-        await tx.commit();
-        return res.json({
-          success: true,
-          message: 'Ujian sudah selesai.',
-          data: { attempt, alreadyFinished: true },
-        });
-      }
-      if (now > new Date(attempt.server_end_at)) {
+        if (isTestingBypass) {
+          await ExamResult.destroy({ where: { attempt_id: attempt.id }, transaction: tx });
+          await ExamAnswer.destroy({ where: { attempt_id: attempt.id }, transaction: tx });
+          await ExamViolation.destroy({ where: { attempt_id: attempt.id }, transaction: tx });
+          await ExamActivityLog.destroy({ where: { attempt_id: attempt.id }, transaction: tx });
+          await attempt.destroy({ transaction: tx });
+          attempt = null;
+        } else {
+          await tx.commit();
+          return res.json({
+            success: true,
+            message: 'Ujian sudah selesai.',
+            data: { attempt, alreadyFinished: true },
+          });
+        }
+      } else if (now > new Date(attempt.server_end_at)) {
         const result = await finalizeAndScoreAttempt({
           attemptId: attempt.id,
           autoSubmitted: true,
@@ -165,23 +179,53 @@ async function startOrResumeExam(req, res) {
         });
       }
       // Rotate exam_token on resume so older tabs/devices are invalidated
-      const rotatedToken = crypto.randomBytes(32).toString('hex');
-      await attempt.update(
-        { exam_token: rotatedToken, last_heartbeat_at: now, connection_status: 'ONLINE' },
-        { transaction: tx }
-      );
-      await tx.commit();
-      return res.json({
-        success: true,
-        message: 'Melanjutkan ujian.',
-        data: { attempt, serverNow: now.toISOString() },
-      });
+      if (attempt) {
+        const rotatedToken = crypto.randomBytes(32).toString('hex');
+        await attempt.update(
+          { exam_token: rotatedToken, last_heartbeat_at: now, connection_status: 'ONLINE' },
+          { transaction: tx }
+        );
+        await tx.commit();
+        return res.json({
+          success: true,
+          message: 'Melanjutkan ujian.',
+          data: { attempt, serverNow: now.toISOString() },
+        });
+      }
     }
 
     // Starting a new attempt: validate schedule unless batch is explicitly ONGOING
     if (batch.exam_status === 'CANCELLED' || batch.exam_status === 'COMPLETED') {
       await tx.rollback();
       return res.status(403).json({ success: false, message: 'Ujian untuk batch ini sudah ditutup.' });
+    }
+
+    // Validate Token Peserta (unique per participant & schedule) and Kode Akses Batch (shared per batch)
+    const inputToken = String(req.body?.participant_token || '').trim().toUpperCase();
+    const inputAccessCode = String(req.body?.access_code || '').trim().toUpperCase();
+    if (!inputToken || !inputAccessCode) {
+      await tx.rollback();
+      return res.status(403).json({
+        success: false,
+        code: 'EXAM_CREDENTIALS_REQUIRED',
+        message: 'Masukkan Token Peserta dan Kode Akses Batch untuk masuk ruang ujian.',
+      });
+    }
+    if (registration.participant_token && inputToken !== String(registration.participant_token).trim().toUpperCase()) {
+      await tx.rollback();
+      return res.status(403).json({
+        success: false,
+        code: 'INVALID_PARTICIPANT_TOKEN',
+        message: 'Token Peserta tidak sesuai untuk jadwal ujian ini.',
+      });
+    }
+    if (batch.access_code && inputAccessCode !== String(batch.access_code).trim().toUpperCase()) {
+      await tx.rollback();
+      return res.status(403).json({
+        success: false,
+        code: 'INVALID_ACCESS_CODE',
+        message: 'Kode Akses Batch tidak sesuai untuk sesi ini.',
+      });
     }
 
     if (batch.exam_status !== 'ONGOING' && batch.schedule_mode !== 'FLEXIBLE') {
@@ -278,7 +322,10 @@ async function getExamQuestions(req, res) {
   try {
     const attempt = await ExamAttempt.findOne({
       where: { id: req.params.attemptId, user_id: req.user.id },
-      include: [{ model: ExamBatch, as: 'batch' }],
+      include: [
+        { model: ExamBatch, as: 'batch' },
+        { model: BatchRegistration, as: 'registration', attributes: ['id', 'registration_code', 'formation_track'] },
+      ],
     });
 
     if (!attempt) return res.status(404).json({ success: false, message: 'Sesi ujian tidak ditemukan.' });
@@ -366,6 +413,15 @@ async function getExamQuestions(req, res) {
           server_end_at: attempt.server_end_at,
           violation_count: attempt.violation_count,
           batch_name: attempt.batch?.name,
+          exam_date: attempt.batch?.exam_date,
+          start_time: attempt.batch?.start_time,
+          end_time: attempt.batch?.end_time,
+          access_code: attempt.batch?.access_code || null,
+          registration_code: attempt.registration?.registration_code || null,
+          rules:
+            Array.isArray(attempt.batch?.rules_json) && attempt.batch.rules_json.length > 0
+              ? attempt.batch.rules_json
+              : DEFAULT_BATCH_RULES,
         },
         serverNow: new Date().toISOString(),
         questions: formattedQuestions,

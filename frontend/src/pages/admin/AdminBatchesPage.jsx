@@ -161,6 +161,10 @@ export function AdminBatchesPage() {
   const handleSaveBatch = async (e) => {
     e.preventDefault();
     try {
+      const parsedRules = (batchModal.rules_text || '')
+        .split(/\r?\n/)
+        .map((r) => r.trim())
+        .filter(Boolean);
       if (batchModal.mode === 'create') {
         await api.post('/admin/batches', {
           period_id: selectedPeriodId || periods[0]?.id,
@@ -173,6 +177,9 @@ export function AdminBatchesPage() {
           max_participants: Number(batchModal.max_participants),
           is_free: Boolean(batchModal.is_free),
           schedule_mode: batchModal.schedule_mode || 'FIXED',
+          access_code: batchModal.access_code?.trim() || undefined,
+          rules_mode: batchModal.rules_mode || 'AUTO',
+          rules_json: batchModal.rules_mode === 'MANUAL' ? parsedRules : undefined,
         });
       } else {
         await api.put(`/admin/batches/${batchModal.id}`, {
@@ -184,6 +191,9 @@ export function AdminBatchesPage() {
           max_participants: Number(batchModal.max_participants),
           is_free: Boolean(batchModal.is_free),
           schedule_mode: batchModal.schedule_mode || 'FIXED',
+          access_code: batchModal.access_code?.trim() || undefined,
+          rules_mode: batchModal.rules_mode || 'AUTO',
+          rules_json: batchModal.rules_mode === 'MANUAL' ? parsedRules : undefined,
           registration_status: batchModal.registration_status,
           exam_status: batchModal.exam_status,
         });
@@ -281,13 +291,23 @@ export function AdminBatchesPage() {
   return (
     <DashboardLayout title="Manajemen Jadwal, Periode & Paket" navItems={adminNav}>
       <div className="space-y-5">
-        <div className="bg-white p-4 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <input type="date" value={examDate} onChange={(e) => setExamDate(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-300 text-sm" />
-            <button onClick={handleGenerate} className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-bold hover:bg-blue-700">
+            <input
+              type="date"
+              value={examDate}
+              onChange={(e) => setExamDate(e.target.value)}
+              className="min-h-[40px] px-3 rounded-xl border border-slate-200 text-xs sm:text-sm font-telemetry outline-none focus:border-[#2563EB]"
+            />
+            <button
+              type="button"
+              onClick={handleGenerate}
+              className="min-h-[40px] px-4 rounded-full bg-[#2563EB] text-white text-xs sm:text-sm font-bold hover:bg-[#1D4ED8] transition-colors"
+            >
               + Generate 7 Batch Harian
             </button>
             <button
+              type="button"
               onClick={() => {
                 const usedNums = new Set(
                   batches.filter((b) => b.exam_date === examDate).map((b) => Number(b.batch_number))
@@ -304,23 +324,28 @@ export function AdminBatchesPage() {
                   max_participants: 100,
                   is_free: false,
                   schedule_mode: 'FIXED',
+                  access_code: '',
+                  rules_mode: 'AUTO',
+                  rules_text: '',
                 });
               }}
-              className="px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-bold hover:bg-slate-800 flex items-center gap-1"
+              className="min-h-[40px] px-4 rounded-full bg-[#1E2030] text-white text-xs sm:text-sm font-bold hover:bg-slate-800 inline-flex items-center gap-1.5 transition-colors"
             >
               <Plus className="w-4 h-4" /> Tambah Batch
             </button>
             <button
+              type="button"
               onClick={openVoucherModal}
-              className="px-4 py-2 rounded-lg bg-amber-500 text-white text-sm font-bold hover:bg-amber-600 flex items-center gap-1.5"
+              className="min-h-[40px] px-4 rounded-full bg-[#FEF9C3] text-[#854D0E] border border-[#FDE047] text-xs sm:text-sm font-bold hover:bg-[#FEF08A] inline-flex items-center gap-1.5 transition-colors"
             >
-              <Tag className="w-4 h-4" /> Kelola Voucher Promo
+              <Tag className="w-3.5 h-3.5" /> Kelola Voucher
             </button>
           </div>
           {selectedPeriodId && (
             <button
+              type="button"
               onClick={() => downloadProtectedExcel(`/admin/export/period-ranking/${selectedPeriodId}`, 'ranking_periode.xlsx')}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold"
+              className="min-h-[40px] inline-flex items-center gap-1.5 px-4 rounded-full bg-[#ECFDF5] text-[#15803D] border border-[#A7F3D0] text-xs font-bold hover:bg-[#D1FAE5] transition-colors"
             >
               <FileSpreadsheet className="w-4 h-4" /> Export Ranking Periode
             </button>
@@ -328,14 +353,14 @@ export function AdminBatchesPage() {
         </div>
 
         {periodForm && (
-          <form onSubmit={handleSavePeriod} className="bg-white p-5 rounded-2xl border border-slate-200 space-y-4">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="font-bold text-slate-900 text-sm">Periode & Konfigurasi SKD:</h3>
+          <form onSubmit={handleSavePeriod} className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 space-y-5">
+            <div className="flex items-center justify-between flex-wrap gap-3 border-b border-slate-100 pb-4">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h3 className="font-extrabold text-[#1E2030] text-sm">Periode & Pengaturan Harga Paket:</h3>
                 <select
                   value={selectedPeriodId}
                   onChange={(e) => handleSelectPeriod(e.target.value)}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold"
+                  className="min-h-[38px] px-3 rounded-xl border border-slate-200 text-xs font-bold text-[#1E2030] bg-[#F8FAFC] outline-none focus:border-[#2563EB]"
                 >
                   {periods.map((p) => (
                     <option key={p.id} value={p.id}>{p.name} ({p.is_active ? 'Aktif' : 'Arsip'})</option>
@@ -352,23 +377,30 @@ export function AdminBatchesPage() {
                     is_free: false,
                     is_active: true,
                   })}
-                  className="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-800 text-xs font-bold hover:bg-slate-200"
+                  className="min-h-[36px] px-3.5 rounded-full bg-[#EFF6FF] text-[#1D4ED8] border border-[#DBEAFE] text-xs font-bold hover:bg-[#DBEAFE]/70 transition-colors"
                 >
                   + Periode Baru
                 </button>
               </div>
-              <button type="submit" className="px-4 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold hover:bg-slate-800">
+              <button
+                type="submit"
+                className="min-h-[38px] px-5 rounded-full bg-[#2563EB] text-white text-xs font-bold hover:bg-[#1D4ED8] transition-colors"
+              >
                 Simpan Konfigurasi Periode
               </button>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-10 gap-3 text-xs">
-              <div className="col-span-2">
-                <label className="block text-slate-500 mb-1">Nama Periode</label>
-                <input value={periodForm.name} onChange={(e) => setPeriodForm({ ...periodForm, name: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-300" />
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3.5 text-xs">
+              <div className="lg:col-span-2">
+                <label className="block font-bold text-[#1E2030] mb-1.5">Nama Periode / Paket</label>
+                <input
+                  value={periodForm.name}
+                  onChange={(e) => setPeriodForm({ ...periodForm, name: e.target.value })}
+                  className="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 text-sm outline-none focus:border-[#2563EB]"
+                />
               </div>
               <div>
-                <label className="block text-slate-500 mb-1">Jenis Ujian CASN</label>
+                <label className="block font-bold text-[#1E2030] mb-1.5">Jenis Ujian CASN</label>
                 <select
                   value={periodForm.exam_type || 'CPNS_SKD'}
                   onChange={(e) => setPeriodForm({
@@ -376,7 +408,7 @@ export function AdminBatchesPage() {
                     exam_type: e.target.value,
                     category_configs_json: defaultExamTypeConfigs[e.target.value],
                   })}
-                  className="w-full px-2 py-1.5 rounded border border-slate-300"
+                  className="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 text-sm bg-white outline-none focus:border-[#2563EB]"
                 >
                   <option value="CPNS_SKD">CPNS SKD</option>
                   <option value="PPPK">PPPK</option>
@@ -384,32 +416,40 @@ export function AdminBatchesPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-slate-500 mb-1">Harga (Rp)</label>
-                <input type="number" value={periodForm.price} onChange={(e) => setPeriodForm({ ...periodForm, price: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-300" />
+                <label className="block font-bold text-[#1D4ED8] mb-1.5">Harga Paket (Rp)</label>
+                <input
+                  type="number"
+                  value={periodForm.price}
+                  onChange={(e) => setPeriodForm({ ...periodForm, price: e.target.value })}
+                  className="w-full min-h-[40px] px-3 rounded-xl border border-[#93C5FD] bg-[#F4F8FF] font-telemetry font-bold text-sm text-[#1E2030] outline-none focus:border-[#2563EB]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-3 text-xs">
+              <div>
+                <label className="block font-semibold text-[#525866] mb-1">Soal TWK</label>
+                <input type="number" value={periodForm.twk_count} onChange={(e) => setPeriodForm({ ...periodForm, twk_count: e.target.value })} className="w-full min-h-[38px] px-3 rounded-xl border border-slate-200 font-telemetry" />
               </div>
               <div>
-                <label className="block text-slate-500 mb-1">TWK</label>
-                <input type="number" value={periodForm.twk_count} onChange={(e) => setPeriodForm({ ...periodForm, twk_count: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-300" />
+                <label className="block font-semibold text-[#525866] mb-1">Soal TIU</label>
+                <input type="number" value={periodForm.tiu_count} onChange={(e) => setPeriodForm({ ...periodForm, tiu_count: e.target.value })} className="w-full min-h-[38px] px-3 rounded-xl border border-slate-200 font-telemetry" />
               </div>
               <div>
-                <label className="block text-slate-500 mb-1">TIU</label>
-                <input type="number" value={periodForm.tiu_count} onChange={(e) => setPeriodForm({ ...periodForm, tiu_count: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-300" />
+                <label className="block font-semibold text-[#525866] mb-1">Soal TKP</label>
+                <input type="number" value={periodForm.tkp_count} onChange={(e) => setPeriodForm({ ...periodForm, tkp_count: e.target.value })} className="w-full min-h-[38px] px-3 rounded-xl border border-slate-200 font-telemetry" />
               </div>
               <div>
-                <label className="block text-slate-500 mb-1">TKP</label>
-                <input type="number" value={periodForm.tkp_count} onChange={(e) => setPeriodForm({ ...periodForm, tkp_count: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-300" />
+                <label className="block font-semibold text-[#525866] mb-1">PG TWK</label>
+                <input type="number" value={periodForm.passing_grade_twk} onChange={(e) => setPeriodForm({ ...periodForm, passing_grade_twk: e.target.value })} className="w-full min-h-[38px] px-3 rounded-xl border border-slate-200 font-telemetry" />
               </div>
               <div>
-                <label className="block text-slate-500 mb-1">PG TWK</label>
-                <input type="number" value={periodForm.passing_grade_twk} onChange={(e) => setPeriodForm({ ...periodForm, passing_grade_twk: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-300" />
+                <label className="block font-semibold text-[#525866] mb-1">PG TIU</label>
+                <input type="number" value={periodForm.passing_grade_tiu} onChange={(e) => setPeriodForm({ ...periodForm, passing_grade_tiu: e.target.value })} className="w-full min-h-[38px] px-3 rounded-xl border border-slate-200 font-telemetry" />
               </div>
               <div>
-                <label className="block text-slate-500 mb-1">PG TIU</label>
-                <input type="number" value={periodForm.passing_grade_tiu} onChange={(e) => setPeriodForm({ ...periodForm, passing_grade_tiu: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-300" />
-              </div>
-              <div>
-                <label className="block text-slate-500 mb-1">PG TKP</label>
-                <input type="number" value={periodForm.passing_grade_tkp} onChange={(e) => setPeriodForm({ ...periodForm, passing_grade_tkp: e.target.value })} className="w-full px-2.5 py-1.5 rounded border border-slate-300" />
+                <label className="block font-semibold text-[#525866] mb-1">PG TKP</label>
+                <input type="number" value={periodForm.passing_grade_tkp} onChange={(e) => setPeriodForm({ ...periodForm, passing_grade_tkp: e.target.value })} className="w-full min-h-[38px] px-3 rounded-xl border border-slate-200 font-telemetry" />
               </div>
             </div>
 
@@ -488,64 +528,118 @@ export function AdminBatchesPage() {
 
         <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
           <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+            <thead className="bg-[#F8FAFC] text-xs font-bold text-[#525866] border-b border-slate-200">
               <tr>
-                <th className="p-4">Batch</th>
-                <th className="p-4">Tanggal & Jam</th>
-                <th className="p-4">Kuota</th>
-                <th className="p-4">Pendaftaran</th>
-                <th className="p-4">Status Ujian</th>
-                <th className="p-4">Aksi</th>
+                <th className="py-3.5 px-4">Batch</th>
+                <th className="py-3.5 px-4">Tanggal & Jam</th>
+                <th className="py-3.5 px-4">Harga</th>
+                <th className="py-3.5 px-4 text-center">Kuota</th>
+                <th className="py-3.5 px-4">Pendaftaran</th>
+                <th className="py-3.5 px-4">Status Ujian</th>
+                <th className="py-3.5 px-4 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {batches.map((b) => (
-                <tr key={b.id}>
-                  <td className="p-4 font-bold">
-                    {b.name}
-                    {(b.is_free || b.period?.is_free) && <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-bold">GRATIS</span>}
-                    {b.schedule_mode === 'FLEXIBLE' && <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-bold">FLEKSIBEL</span>}
-                  </td>
-                  <td className="p-4 text-xs">{b.exam_date} • {formatTimeShort(b.start_time)}–{formatTimeShort(b.end_time)}</td>
-                  <td className="p-4">{b.registered_count} / {b.max_participants}</td>
-                  <td className="p-4"><Badge variant={b.registration_status === 'OPEN' ? 'green' : 'red'}>{b.registration_status}</Badge></td>
-                  <td className="p-4"><Badge variant={b.exam_status === 'ONGOING' ? 'green' : 'blue'}>{b.exam_status}</Badge></td>
-                  <td className="p-4 flex gap-1.5 flex-wrap">
-                    <button
-                      onClick={() => openParticipantsModal(b)}
-                      className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 text-xs font-semibold flex items-center gap-1"
-                    >
-                      <Users className="w-3.5 h-3.5" /> Peserta
-                    </button>
-                    <button
-                      onClick={() => openPackageModal(b)}
-                      className="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-semibold flex items-center gap-1"
-                    >
-                      <PackageCheck className="w-3.5 h-3.5" /> Paket Soal
-                    </button>
-                    <button
-                      onClick={() => setBatchModal({ mode: 'edit', ...b, start_time: formatTimeShort(b.start_time), end_time: formatTimeShort(b.end_time) })}
-                      className="p-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200"
-                      title="Edit Batch"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => handleDeleteBatch(b)}
-                      className="p-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100"
-                      title="Hapus Batch"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => downloadProtectedExcel(`/admin/export/batch-ranking/${b.id}`, `ranking_${b.name}_${b.exam_date}.xlsx`)}
-                      className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold"
-                    >
-                      Excel Ranking
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {batches.map((b) => {
+                const isFree = Boolean(b.is_free || b.period?.is_free);
+                const batchPrice = b.price ?? b.period?.price ?? 25000;
+                const regLabel = b.registration_status === 'OPEN' ? 'Buka' : b.registration_status === 'FULL' ? 'Penuh' : 'Tutup';
+                const examLabel =
+                  b.exam_status === 'ONGOING'
+                    ? 'Berlangsung'
+                    : b.exam_status === 'COMPLETED'
+                    ? 'Selesai'
+                    : b.exam_status === 'CANCELLED'
+                    ? 'Dibatalkan'
+                    : 'Terjadwal';
+                return (
+                  <tr key={b.id} className="hover:bg-[#F8FAFC]/60 transition-colors">
+                    <td className="py-3.5 px-4 font-bold text-[#1E2030]">
+                      <span>{b.name}</span>
+                      {isFree && <span className="ml-1.5 text-[10px] px-2 py-0.5 rounded-full bg-[#ECFDF5] text-[#15803D] border border-[#A7F3D0] font-bold">GRATIS</span>}
+                      {b.schedule_mode === 'FLEXIBLE' && <span className="ml-1.5 text-[10px] px-2 py-0.5 rounded-full bg-[#EFF6FF] text-[#1D4ED8] border border-[#DBEAFE] font-bold">FLEKSIBEL</span>}
+                    </td>
+                    <td className="py-3.5 px-4 text-xs font-telemetry text-[#525866] whitespace-nowrap">
+                      {b.exam_date} · {formatTimeShort(b.start_time)}–{formatTimeShort(b.end_time)}
+                    </td>
+                    <td className="py-3.5 px-4 text-xs font-telemetry font-bold text-[#1E2030] whitespace-nowrap">
+                      {isFree ? 'Gratis' : formatRupiah(batchPrice)}
+                    </td>
+                    <td className="py-3.5 px-4 text-center font-telemetry text-xs text-[#1E2030]">
+                      {b.registered_count}/{b.max_participants}
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                        b.registration_status === 'OPEN'
+                          ? 'bg-[#ECFDF5] text-[#15803D] border-[#A7F3D0]'
+                          : 'bg-[#FEE2E2] text-[#B91C1C] border-[#FECACA]'
+                      }`}>
+                        {regLabel}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                        b.exam_status === 'ONGOING'
+                          ? 'bg-[#ECFDF5] text-[#15803D] border-[#A7F3D0]'
+                          : b.exam_status === 'COMPLETED'
+                          ? 'bg-slate-100 text-[#525866] border-slate-200'
+                          : 'bg-[#EFF6FF] text-[#1D4ED8] border-[#DBEAFE]'
+                      }`}>
+                        {examLabel}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => openParticipantsModal(b)}
+                          className="px-2.5 py-1 rounded-full bg-[#EFF6FF] text-[#1D4ED8] border border-[#DBEAFE] text-xs font-bold inline-flex items-center gap-1 hover:bg-[#DBEAFE]/70"
+                        >
+                          <Users className="w-3.5 h-3.5" /> Peserta
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openPackageModal(b)}
+                          className="px-2.5 py-1 rounded-full bg-white text-[#1E2030] border border-slate-200 text-xs font-bold inline-flex items-center gap-1 hover:bg-slate-50"
+                        >
+                          <PackageCheck className="w-3.5 h-3.5" /> Soal
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => downloadProtectedExcel(`/admin/export/batch-ranking/${b.id}`, `ranking_${b.name}_${b.exam_date}.xlsx`)}
+                          className="px-2.5 py-1 rounded-full bg-[#ECFDF5] text-[#15803D] border border-[#A7F3D0] text-xs font-bold hover:bg-[#D1FAE5]"
+                        >
+                          Excel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setBatchModal({
+                            mode: 'edit',
+                            ...b,
+                            start_time: formatTimeShort(b.start_time),
+                            end_time: formatTimeShort(b.end_time),
+                            access_code: b.access_code || '',
+                            rules_mode: Array.isArray(b.rules_json) && b.rules_json.length > 0 ? 'MANUAL' : 'AUTO',
+                            rules_text: Array.isArray(b.rules_json) ? b.rules_json.join('\n') : '',
+                          })}
+                          className="p-1.5 rounded-full bg-slate-100 text-[#1E2030] hover:bg-slate-200"
+                          title="Edit Batch"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteBatch(b)}
+                          className="p-1.5 rounded-full bg-[#FEE2E2] text-[#B91C1C] hover:bg-[#FECACA]"
+                          title="Hapus Batch"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -645,6 +739,49 @@ export function AdminBatchesPage() {
                       <option value="FLEXIBLE">FLEXIBLE (Kerjakan Kapan Saja)</option>
                     </select>
                   </div>
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-xs text-slate-500 mb-1">Token / Kode Akses Batch (Kosongkan untuk Auto-Generate)</label>
+                  <input
+                    value={batchModal.access_code || ''}
+                    onChange={(e) => setBatchModal({ ...batchModal, access_code: e.target.value.toUpperCase() })}
+                    placeholder="Otomatis misal BC-XXXXXX"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono text-xs uppercase"
+                  />
+                </div>
+                <div className="col-span-2 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs text-slate-500">Rules / Tata Tertib Ujian</label>
+                    <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-semibold">
+                      <button
+                        type="button"
+                        onClick={() => setBatchModal({ ...batchModal, rules_mode: 'AUTO' })}
+                        className={`px-2.5 py-1 rounded-md ${batchModal.rules_mode !== 'MANUAL' ? 'bg-blue-600 text-white' : 'text-slate-600'}`}
+                      >
+                        Otomatis
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBatchModal({ ...batchModal, rules_mode: 'MANUAL' })}
+                        className={`px-2.5 py-1 rounded-md ${batchModal.rules_mode === 'MANUAL' ? 'bg-blue-600 text-white' : 'text-slate-600'}`}
+                      >
+                        Manual
+                      </button>
+                    </div>
+                  </div>
+                  {batchModal.rules_mode === 'MANUAL' ? (
+                    <textarea
+                      rows={3}
+                      value={batchModal.rules_text || ''}
+                      onChange={(e) => setBatchModal({ ...batchModal, rules_text: e.target.value })}
+                      placeholder="Tulis 1 aturan per baris..."
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                    />
+                  ) : (
+                    <p className="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                      Menggunakan template tata tertib standar ujian CAT secara otomatis.
+                    </p>
+                  )}
                 </div>
                 {batchModal.mode === 'edit' && (
                   <>

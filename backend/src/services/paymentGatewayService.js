@@ -224,10 +224,11 @@ async function settleGatewayPayment({ transactionCode, status = 'PAID', rawPaylo
     await tx.commit();
 
     if (payment.user && payment.batch) {
-      sendPaymentConfirmedEmail(payment.user, payment, payment.batch).catch(() => {});
+      const reg = await BatchRegistration.findByPk(payment.registration_id);
+      sendPaymentConfirmedEmail(payment.user, payment, payment.batch, reg).catch(() => {});
       sendWhatsApp({
         to: payment.user.whatsapp,
-        message: `Halo ${payment.user.full_name}, pembayaran ${payment.transaction_code} (${payment.batch.name}) telah TERKONFIRMASI OTOMATIS. Silakan masuk ruang ujian sesuai jadwal.`,
+        message: `Halo ${payment.user.full_name}, pembayaran ${payment.transaction_code} (${payment.batch.name}) telah TERKONFIRMASI OTOMATIS. No. Peserta: ${reg?.registration_code || '-'} | Token Peserta: ${reg?.participant_token || '-'} | Kode Akses Batch: ${payment.batch.access_code || '-'}.`,
       }).catch(() => {});
     }
 

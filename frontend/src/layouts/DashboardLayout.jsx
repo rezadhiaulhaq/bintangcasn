@@ -1,13 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Menu, X, LogOut, ShieldCheck, Bell, CheckCheck } from 'lucide-react';
+import { Menu, X, LogOut, Bell, CheckCheck } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import api from '../services/api';
 import { getSocket } from '../services/socket';
+import BrandLogo from '../components/BrandLogo';
 
 export default function DashboardLayout({ title, navItems, children }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const notifRef = useRef(null);
@@ -72,39 +75,47 @@ export default function DashboardLayout({ title, navItems, children }) {
   };
 
   const handleLogout = async () => {
-    await logout();
-    navigate('/login');
+    setLoggingOut(true);
+    try {
+      await logout();
+      setLogoutModalOpen(false);
+      navigate('/login');
+    } finally {
+      setLoggingOut(false);
+    }
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex">
+    <div className="min-h-screen bg-[#F4F8FF] text-[#1E2030] flex">
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 bg-slate-900/50 z-40 lg:hidden"
+          className="fixed inset-0 bg-[#1E2030]/40 backdrop-blur-[1px] z-40 lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
       {/* Sidebar */}
       <aside
-        className={`fixed lg:sticky lg:top-0 inset-y-0 left-0 z-50 w-64 h-screen shrink-0 bg-slate-900 text-white flex flex-col transition-transform duration-200 ${
+        className={`fixed lg:sticky lg:top-0 inset-y-0 left-0 z-50 w-64 h-screen shrink-0 bg-white border-r border-slate-200/80 flex flex-col transition-transform duration-200 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
-        <div className="h-16 px-5 flex items-center justify-between border-b border-slate-800">
-          <Link to="/" className="flex items-center gap-2.5 font-bold text-base tracking-tight">
-            <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center">
-              <ShieldCheck className="w-5 h-5 text-cyan-300" />
-            </div>
-            <span>CAT CPNS 2026</span>
+        <div className="h-[72px] px-5 flex items-center justify-between border-b border-slate-100">
+          <Link to="/" className="inline-flex items-center" aria-label="Beranda Bintang CASN">
+            <BrandLogo size="sm" showSubtitle />
           </Link>
-          <button onClick={() => setSidebarOpen(false)} className="lg:hidden text-slate-400 hover:text-white">
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Tutup menu"
+            className="lg:hidden inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-xl text-[#525866] hover:bg-[#EFF6FF]"
+          >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+        <nav className="flex-1 overflow-y-auto px-3.5 py-4 space-y-1">
           {navItems
             .filter((item) => {
               if (!item.permissions || item.permissions.length === 0) return true;
@@ -120,29 +131,30 @@ export default function DashboardLayout({ title, navItems, children }) {
                   key={item.to}
                   to={item.to}
                   onClick={() => setSidebarOpen(false)}
-                  className={`flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                  className={`flex items-center gap-3 min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
                     active
-                      ? 'bg-blue-600 text-white shadow-sm'
-                      : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                      ? 'bg-[#2563EB] text-white shadow-[0_8px_18px_-6px_rgba(37,99,235,0.40)]'
+                      : 'text-[#525866] hover:bg-[#EFF6FF] hover:text-[#1D4ED8]'
                   }`}
                 >
-                  <Icon className="w-4 h-4 shrink-0" />
+                  <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>{item.label}</span>
                 </Link>
               );
             })}
         </nav>
 
-        <div className="p-4 border-t border-slate-800">
-          <div className="mb-3 px-2">
-            <p className="text-sm font-semibold text-white truncate">{user?.full_name}</p>
-            <p className="text-xs text-slate-400 truncate">{user?.email}</p>
+        <div className="p-4 border-t border-slate-100 space-y-2.5">
+          <div className="px-3 py-2.5 rounded-2xl bg-[#F4F8FF] border border-slate-200/70">
+            <p className="text-sm font-bold text-[#1E2030] truncate">{user?.full_name}</p>
+            <p className="text-xs text-[#525866] truncate mt-0.5">{user?.email}</p>
           </div>
           <button
-            onClick={handleLogout}
-            className="w-full flex items-center gap-2.5 px-3.5 py-2 rounded-lg text-sm font-medium text-rose-300 hover:bg-rose-950/60 hover:text-rose-200 transition-colors"
+            type="button"
+            onClick={() => setLogoutModalOpen(true)}
+            className="w-full flex items-center justify-center gap-2 min-h-[42px] px-3.5 rounded-xl text-sm font-bold text-[#B91C1C] bg-[#FEE2E2]/60 hover:bg-[#FEE2E2] transition-colors"
           >
-            <LogOut className="w-4 h-4" />
+            <LogOut className="w-4 h-4" aria-hidden="true" />
             <span>Keluar</span>
           </button>
         </div>
@@ -150,41 +162,44 @@ export default function DashboardLayout({ title, navItems, children }) {
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between sticky top-0 z-30">
-          <div className="flex items-center gap-3">
+        <header className="h-[72px] bg-white/95 backdrop-blur-sm border-b border-slate-200/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between sticky top-0 z-30">
+          <div className="flex items-center gap-3 min-w-0">
             <button
+              type="button"
               onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100"
+              aria-label="Buka menu navigasi"
+              className="lg:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 bg-white text-[#1E2030]"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <h1 className="text-lg sm:text-xl font-bold text-slate-900 truncate">{title}</h1>
+            <h1 className="text-lg sm:text-xl font-extrabold text-[#1E2030] tracking-tight truncate">{title}</h1>
           </div>
           <div className="flex items-center gap-3">
             <div className="relative" ref={notifRef}>
               <button
                 type="button"
                 onClick={() => setNotifOpen((o) => !o)}
-                className="relative p-2 rounded-lg text-slate-600 hover:bg-slate-100"
+                className="relative inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl border border-slate-200/80 bg-white text-[#525866] hover:text-[#2563EB] hover:border-[#93C5FD] transition-colors"
                 title="Notifikasi"
+                aria-label="Buka notifikasi"
               >
                 <Bell className="w-5 h-5" />
                 {unreadCount > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center">
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#DC2626] text-white text-[10px] font-bold font-telemetry flex items-center justify-center">
                     {unreadCount > 9 ? '9+' : unreadCount}
                   </span>
                 )}
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-xl border border-slate-200 z-50 overflow-hidden">
+                <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-[0_20px_50px_-14px_rgba(30,64,175,0.22)] border border-slate-200/90 z-50 overflow-hidden">
                   <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-                    <span className="font-bold text-sm text-slate-900">Notifikasi ({unreadCount} baru)</span>
+                    <span className="font-bold text-sm text-[#1E2030]">Notifikasi ({unreadCount} baru)</span>
                     {unreadCount > 0 && (
                       <button
                         type="button"
                         onClick={handleMarkAllRead}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline"
+                        className="inline-flex items-center gap-1 text-xs font-bold text-[#2563EB] hover:underline"
                       >
                         <CheckCheck className="w-3.5 h-3.5" /> Tandai dibaca
                       </button>
@@ -192,21 +207,21 @@ export default function DashboardLayout({ title, navItems, children }) {
                   </div>
                   <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
                     {notifications.length === 0 ? (
-                      <p className="p-6 text-center text-xs text-slate-500">Belum ada notifikasi.</p>
+                      <p className="p-6 text-center text-xs text-[#525866]">Belum ada notifikasi.</p>
                     ) : (
                       notifications.map((n) => (
                         <button
                           key={n.id}
                           type="button"
                           onClick={() => handleOpenNotif(n)}
-                          className={`w-full text-left px-4 py-3 hover:bg-slate-50 transition ${!n.is_read ? 'bg-blue-50/50' : ''}`}
+                          className={`w-full text-left px-4 py-3 hover:bg-[#F4F8FF] transition ${!n.is_read ? 'bg-[#EFF6FF]/60' : ''}`}
                         >
                           <div className="flex items-start justify-between gap-2">
-                            <p className="text-xs font-bold text-slate-900">{n.title}</p>
-                            {!n.is_read && <span className="w-2 h-2 rounded-full bg-blue-600 shrink-0 mt-1" />}
+                            <p className="text-xs font-bold text-[#1E2030]">{n.title}</p>
+                            {!n.is_read && <span className="w-2 h-2 rounded-full bg-[#2563EB] shrink-0 mt-1" />}
                           </div>
-                          <p className="text-xs text-slate-600 mt-0.5 line-clamp-2">{n.message}</p>
-                          <p className="text-[10px] text-slate-400 mt-1">
+                          <p className="text-xs text-[#525866] mt-0.5 line-clamp-2">{n.message}</p>
+                          <p className="text-[10px] text-slate-400 mt-1 font-telemetry">
                             {new Date(n.created_at).toLocaleString('id-ID')}
                           </p>
                         </button>
@@ -217,8 +232,8 @@ export default function DashboardLayout({ title, navItems, children }) {
               )}
             </div>
 
-            <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
-              {user?.roles?.[0] || 'PESERTA'}
+            <span className="hidden sm:inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold bg-[#EFF6FF] text-[#1D4ED8] border border-[#BFDBFE]">
+              {user?.roles?.[0] === 'PARTICIPANT' ? 'PESERTA' : (user?.roles?.[0] || 'PESERTA')}
             </span>
           </div>
         </header>
@@ -227,6 +242,65 @@ export default function DashboardLayout({ title, navItems, children }) {
           {children}
         </main>
       </div>
+
+      {/* Logout Confirmation Modal */}
+      {logoutModalOpen && (
+        <div
+          className="fixed inset-0 bg-[#1E2030]/65 backdrop-blur-[2px] z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="logout-modal-title"
+        >
+          <div className="bg-white rounded-3xl max-w-sm w-full p-6 space-y-5 shadow-2xl border border-slate-200">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-[#FEE2E2] text-[#B91C1C] flex items-center justify-center shrink-0">
+                  <LogOut className="w-5 h-5" aria-hidden="true" />
+                </div>
+                <div>
+                  <h3 id="logout-modal-title" className="text-base font-extrabold text-[#1E2030]">
+                    Keluar dari Akun?
+                  </h3>
+                  <p className="text-xs text-[#525866] mt-0.5">{user?.email}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={loggingOut}
+                onClick={() => setLogoutModalOpen(false)}
+                aria-label="Tutup modal keluar"
+                className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-slate-100 text-[#525866] hover:bg-slate-200"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs sm:text-sm text-[#525866] leading-relaxed">
+              Anda perlu login kembali menggunakan email dan password untuk mengakses dashboard dan jadwal tryout.
+            </p>
+
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={loggingOut}
+                onClick={() => setLogoutModalOpen(false)}
+                className="min-h-[42px] px-4 rounded-full border border-slate-200 bg-white text-xs sm:text-sm font-bold text-[#1E2030] hover:bg-slate-50 transition-colors"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={loggingOut}
+                onClick={handleLogout}
+                className="min-h-[42px] px-4 rounded-full bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs sm:text-sm font-bold disabled:opacity-60 inline-flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{loggingOut ? 'Keluar...' : 'Ya, Keluar'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

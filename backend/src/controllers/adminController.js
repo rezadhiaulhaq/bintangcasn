@@ -23,6 +23,8 @@ const {
   Voucher,
 } = require('../models');
 const { sendPaymentConfirmedEmail } = require('../utils/mailer');
+const { DEFAULT_BATCH_RULES, generateBatchAccessCode, normalizeRulesInput } = require('../utils/batchDefaults');
+const { parseLandingPackages } = require('../utils/landingPackagesDefaults');
 const { logAudit } = require('../utils/auditLogger');
 const { createNotification, createNotificationsBulk } = require('../services/notificationService');
 const { sendWhatsApp } = require('../services/whatsappService');
@@ -209,26 +211,60 @@ async function deleteUser(req, res) {
 
 async function createBatch(req, res) {
   try {
-    const { period_id, name, batch_number, exam_date, start_time, end_time, duration_minutes = 100, max_participants = 100, price } = req.body;
+    const {
+      period_id,
+      name,
+      batch_number,
+      exam_date,
+      start_time,
+      end_time,
+      duration_minutes = 100,
+      max_participants = 100,
+      price,
+      is_free = false,
+      schedule_mode = 'FIXED',
+      access_code,
+      rules_json,
+      rules_mode = 'AUTO',
+    } = req.body;
     const countOnDate = await ExamBatch.count({ where: { exam_date } });
     if (countOnDate >= 7) {
       return res.status(400).json({ success: false, message: `Maksimal 7 batch per hari untuk tanggal ${exam_date}.` });
     }
+    const batchNum = Number(batch_number || countOnDate + 1);
+    const existing = await ExamBatch.findOne({ where: { exam_date, batch_number: batchNum }, paranoid: false });
+    if (existing) {
+      if (existing.deleted_at) {
+        await existing.destroy({ force: true });
+      } else {
+        return res.status(400).json({
+          success: false,
+          message: `Batch ke-${batchNum} pada tanggal ${exam_date} sudah ada. Pilih nomor batch lain (1-7).`,
+        });
+      }
+    }
     const batch = await ExamBatch.create({
       period_id,
-      name: name || `Batch ${batch_number || countOnDate + 1}`,
-      batch_number: Number(batch_number || countOnDate + 1),
+      name: name || `Batch ${batchNum}`,
+      batch_number: batchNum,
       exam_date,
       start_time,
       end_time,
       duration_minutes: Number(duration_minutes),
       max_participants: Math.min(100, Number(max_participants || 100)),
       price: price ? Number(price) : null,
+      is_free: Boolean(is_free),
+      schedule_mode: schedule_mode || 'FIXED',
+      access_code: (access_code && String(access_code).trim()) || generateBatchAccessCode(),
+      rules_json: normalizeRulesInput(rules_json, rules_mode),
       registration_status: 'OPEN',
       exam_status: 'SCHEDULED',
     });
     return res.status(201).json({ success: true, message: 'Batch berhasil dibuat.', data: batch });
   } catch (err) {
+    if (err.name === 'SequelizeUniqueConstraintError') {
+      return res.status(400).json({ success: false, message: 'Nomor batch pada tanggal tersebut sudah digunakan.' });
+    }
     return res.status(500).json({ success: false, message: err.message || 'Gagal membuat batch.' });
   }
 }
@@ -382,6 +418,8 @@ async function generateDailyBatches(req, res) {
           registered_count: 0,
           registration_status: 'OPEN',
           exam_status: 'SCHEDULED',
+          access_code: generateBatchAccessCode(),
+          rules_json: [...DEFAULT_BATCH_RULES],
         },
         { transaction: tx }
       );
@@ -404,6 +442,13 @@ async function updateBatch(req, res) {
     if (payload.max_participants && payload.max_participants > 100) {
       payload.max_participants = 100;
     }
+    if (payload.rules_mode || payload.rules_json !== undefined) {
+      payload.rules_json = normalizeRulesInput(payload.rules_json, payload.rules_mode || 'MANUAL');
+    }
+    if (payload.access_code !== undefined && !String(payload.access_code).trim()) {
+      payload.access_code = batch.access_code || generateBatchAccessCode();
+    }
+    delete payload.rules_mode;
     await batch.update(payload);
     const io = req.app.get('io');
 
@@ -601,12 +646,13 @@ async function verifyPayment(req, res) {
     await tx.commit();
 
     if (decision === 'APPROVED' && payment.user && payment.batch) {
-      sendPaymentConfirmedEmail(payment.user, payment, payment.batch).catch((e) =>
+      const reg = await BatchRegistration.findByPk(payment.registration_id);
+      sendPaymentConfirmedEmail(payment.user, payment, payment.batch, reg).catch((e) =>
         console.error('Confirmation email error:', e.message)
       );
       sendWhatsApp({
         to: payment.user.whatsapp,
-        message: `Halo ${payment.user.full_name}, pembayaran ${payment.transaction_code} (${payment.batch.name}) DISETUJUI. Silakan bersiap mengikuti tryout.`,
+        message: `Halo ${payment.user.full_name}, pembayaran ${payment.transaction_code} (${payment.batch.name}) DISETUJUI. No. Peserta: ${reg?.registration_code || '-'} | Token Peserta: ${reg?.participant_token || '-'} | Kode Akses Batch: ${payment.batch.access_code || '-'}.`,
       }).catch(() => {});
     }
 
@@ -1391,6 +1437,69 @@ async function clearActiveAnnouncement(req, res) {
   }
 }
 
+async function getLandingPackagesAdmin(req, res) {
+  try {
+    const setting = await SystemSetting.findByPk('landing_packages_json');
+    return res.json({ success: true, data: parseLandingPackages(setting?.value) });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Gagal memuat pengaturan paket.' });
+  }
+}
+
+async function updateLandingPackagesAdmin(req, res) {
+  try {
+    const input = req.body?.packages;
+    if (!Array.isArray(input) || input.length === 0) {
+      return res.status(400).json({ success: false, message: 'Data paket harus berupa array minimal 1 paket.' });
+    }
+    const sanitized = input.map((p, idx) => ({
+      key: String(p.key || `PLAN_${idx + 1}`).trim().toUpperCase(),
+      name: String(p.name || '').trim() || `Paket ${idx + 1}`,
+      badge: String(p.badge || '').trim(),
+      right_label: String(p.right_label || 'QRIS + Voucher').trim(),
+      price: Math.max(0, Number(p.price) || 0),
+      original_price: p.original_price ? Math.max(0, Number(p.original_price) || 0) : null,
+      unit: String(p.unit || '/ batch').trim(),
+      description: String(p.description || '').trim(),
+      features: Array.isArray(p.features)
+        ? p.features.map((f) => String(f || '').trim()).filter(Boolean)
+        : String(p.features || '')
+            .split(/\r?\n/)
+            .map((f) => f.trim())
+            .filter(Boolean),
+      cta_label: String(p.cta_label || 'Pilih Paket').trim(),
+      is_featured: Boolean(p.is_featured),
+    }));
+
+    await SystemSetting.upsert({
+      key: 'landing_packages_json',
+      value: JSON.stringify(sanitized),
+      description: 'Daftar paket & harga coret untuk halaman landing page',
+    });
+
+    await logAudit({
+      userId: req.user.id,
+      action: 'LANDING_PACKAGES_UPDATED',
+      entityType: 'SystemSetting',
+      details: { count: sanitized.length },
+      ipAddress: req.ip,
+    });
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('packages:updated', sanitized);
+    }
+
+    return res.json({
+      success: true,
+      message: 'Paket & harga berhasil disimpan dan langsung diperbarui.',
+      data: sanitized,
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Gagal menyimpan paket & harga.' });
+  }
+}
+
 module.exports = {
   getDashboardStats,
   listUsers,
@@ -1427,4 +1536,6 @@ module.exports = {
   deleteVoucher,
   broadcastAnnouncement,
   clearActiveAnnouncement,
+  getLandingPackagesAdmin,
+  updateLandingPackagesAdmin,
 };

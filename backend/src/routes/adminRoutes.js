@@ -54,6 +54,8 @@ router.post('/attempts/:attemptId/reset', requirePermission('VIEW_MONITORING'), 
 
 router.get('/settings', requirePermission('MANAGE_SETTINGS'), adminController.getSettings);
 router.put('/settings', requirePermission('MANAGE_SETTINGS'), adminController.updateSettings);
+router.get('/landing-packages', requirePermission('MANAGE_SETTINGS', 'MANAGE_BATCHES'), adminController.getLandingPackagesAdmin);
+router.put('/landing-packages', requirePermission('MANAGE_SETTINGS', 'MANAGE_BATCHES'), adminController.updateLandingPackagesAdmin);
 router.post('/settings/qris-image', requirePermission('MANAGE_SETTINGS'), uploadImage.single('qris'), adminController.uploadQrisImage);
 router.post('/settings/test-whatsapp', requirePermission('MANAGE_SETTINGS'), adminController.testWhatsAppGateway);
 router.post('/announcements/broadcast', requirePermission('MANAGE_SETTINGS', 'MANAGE_BATCHES', 'MANAGE_USERS'), validateBody(broadcastAnnouncementSchema), adminController.broadcastAnnouncement);

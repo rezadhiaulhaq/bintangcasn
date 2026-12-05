@@ -5,6 +5,7 @@ const { authenticate, requireVerifiedEmail } = require('../middlewares/auth');
 const router = express.Router();
 
 router.get('/periods', batchController.getPeriods);
+router.get('/landing-packages', batchController.getLandingPackages);
 router.get('/batches', batchController.getBatches);
 router.get('/batches/:id', batchController.getBatchDetail);
 router.post('/batches/:id/validate-voucher', batchController.validateVoucher);

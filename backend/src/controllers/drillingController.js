@@ -32,6 +32,14 @@ async function getDrillingOptions(req, res) {
     });
     const countMap = Object.fromEntries(counts.map((c) => [c.category_id, Number(c.total || 0)]));
 
+    const subCounts = await Question.findAll({
+      where: { is_active: true, review_status: 'APPROVED', subcategory_id: { [Op.ne]: null } },
+      attributes: ['subcategory_id', [fn('COUNT', col('id')), 'total']],
+      group: ['subcategory_id'],
+      raw: true,
+    });
+    const subCountMap = Object.fromEntries(subCounts.map((s) => [s.subcategory_id, Number(s.total || 0)]));
+
     return res.json({
       success: true,
       data: categories.map((c) => ({
@@ -39,7 +47,11 @@ async function getDrillingOptions(req, res) {
         code: c.code,
         name: c.name,
         question_count: countMap[c.id] || 0,
-        subcategories: c.subcategories || [],
+        subcategories: (c.subcategories || []).map((s) => ({
+          id: s.id,
+          name: s.name,
+          question_count: subCountMap[s.id] || 0,
+        })),
       })),
     });
   } catch (err) {

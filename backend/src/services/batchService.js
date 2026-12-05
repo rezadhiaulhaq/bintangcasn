@@ -67,37 +67,73 @@ async function getSettingValue(key, fallback) {
   return row ? row.setting_value : fallback;
 }
 
-async function generateUniquePaymentCode(baseAmount, tx) {
-  const lockName = `qris_unique_code_${baseAmount}`;
-  await sequelize.query('SELECT GET_LOCK(?, 10)', { replacements: [lockName], transaction: tx });
-  try {
-    const activePayments = await Payment.findAll({
-      where: {
-        status: { [Op.in]: ['PENDING', 'WAITING_VERIFICATION'] },
-        base_amount: baseAmount,
-      },
-      attributes: ['unique_code'],
-      transaction: tx,
-    });
+const PAYMENT_AMOUNT_LOCK_NAME = 'bintangcasn_unique_payment_amount';
 
-    const usedCodes = new Set(activePayments.map((p) => p.unique_code));
-    const candidates = [];
-    for (let i = 101; i <= 999; i++) {
-      if (!usedCodes.has(i)) candidates.push(i);
+function queryConn(conn, sql, params = []) {
+  return new Promise((resolve, reject) => {
+    conn.query(sql, params, (err, rows) => {
+      if (err) return reject(err);
+      return resolve(rows);
+    });
+  });
+}
+
+async function acquirePaymentAmountLock() {
+  const conn = await sequelize.connectionManager.getConnection({ type: 'write' });
+  try {
+    const rows = await queryConn(conn, 'SELECT GET_LOCK(?, 15) AS acquired', [PAYMENT_AMOUNT_LOCK_NAME]);
+    if (!rows?.[0] || Number(rows[0].acquired) !== 1) {
+      const err = new Error('Sistem pembayaran sedang sibuk, silakan coba beberapa saat lagi.');
+      err.statusCode = 503;
+      throw err;
     }
-    if (candidates.length === 0) {
-      for (let i = 1; i <= 100; i++) {
-        if (!usedCodes.has(i)) candidates.push(i);
-      }
-    }
-    if (candidates.length === 0) {
-      throw new Error('Kode unik transaksi sedang penuh, silakan coba beberapa saat lagi.');
-    }
-    const idx = crypto.randomInt(0, candidates.length);
-    return candidates[idx];
-  } finally {
-    await sequelize.query('DO RELEASE_LOCK(?)', { replacements: [lockName], transaction: tx }).catch(() => {});
+    return conn;
+  } catch (err) {
+    sequelize.connectionManager.releaseConnection(conn);
+    throw err;
   }
+}
+
+async function releasePaymentAmountLock(conn) {
+  if (!conn) return;
+  try {
+    await queryConn(conn, 'DO RELEASE_LOCK(?)', [PAYMENT_AMOUNT_LOCK_NAME]);
+  } catch (_) {
+    // Ignore release errors if connection already closed
+  } finally {
+    sequelize.connectionManager.releaseConnection(conn);
+  }
+}
+
+async function generateUniquePaymentCode(netAmount, tx) {
+  const activePayments = await Payment.findAll({
+    where: {
+      status: { [Op.in]: ['PENDING', 'WAITING_VERIFICATION'] },
+      total_amount: {
+        [Op.between]: [netAmount + 1, netAmount + 999],
+      },
+    },
+    attributes: ['unique_code', 'total_amount'],
+    transaction: tx,
+  });
+
+  const usedAmounts = new Set(activePayments.map((p) => Number(p.total_amount)));
+  const candidates = [];
+  for (let i = 101; i <= 999; i++) {
+    if (!usedAmounts.has(netAmount + i)) candidates.push(i);
+  }
+  if (candidates.length === 0) {
+    for (let i = 1; i <= 100; i++) {
+      if (!usedAmounts.has(netAmount + i)) candidates.push(i);
+    }
+  }
+  if (candidates.length === 0) {
+    const err = new Error('Kode unik transaksi sedang penuh, silakan coba beberapa saat lagi.');
+    err.statusCode = 503;
+    throw err;
+  }
+  const idx = crypto.randomInt(0, candidates.length);
+  return candidates[idx];
 }
 
 async function releaseExpiredReservations(io = null) {
@@ -204,6 +240,7 @@ async function registerForBatch({
   const defaultPrice = parseInt(await getSettingValue('tryout_price', String(env.defaultTryoutPrice)), 10) || 25000;
 
   const tx = await sequelize.transaction();
+  let paymentLockConn = null;
   try {
     const batch = await ExamBatch.findByPk(batchId, {
       transaction: tx,
@@ -256,6 +293,8 @@ async function registerForBatch({
         { transaction: tx }
       );
       await tx.commit();
+    await releasePaymentAmountLock(paymentLockConn);
+    paymentLockConn = null;
 
       const suggested = await findSuggestedBatch(batch);
       const err = new Error('Maaf, kuota batch ini sudah penuh (100/100 peserta).');
@@ -283,12 +322,14 @@ async function registerForBatch({
 
     const reservedUntil = new Date(Date.now() + expiryMinutes * 60 * 1000);
     const regCode = `REG-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+    const participantToken = `TK-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 
     const registration = await BatchRegistration.create(
       {
         user_id: userId,
         batch_id: batchId,
         registration_code: regCode,
+        participant_token: participantToken,
         status: isAutoApproved ? 'APPROVED' : 'RESERVED',
         formation_track: cleanTrack,
         reserved_until: reservedUntil,
@@ -296,6 +337,9 @@ async function registerForBatch({
       { transaction: tx }
     );
 
+    if (!isAutoApproved) {
+      paymentLockConn = await acquirePaymentAmountLock();
+    }
     const uniqueCode = isAutoApproved ? 0 : await generateUniquePaymentCode(netAmount, tx);
     const totalAmount = isAutoApproved ? 0 : netAmount + uniqueCode;
     const txCode = `TRX-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
@@ -324,6 +368,8 @@ async function registerForBatch({
     await batch.update({ registered_count: newCount, registration_status: newStatus }, { transaction: tx });
 
     await tx.commit();
+    await releasePaymentAmountLock(paymentLockConn);
+    paymentLockConn = null;
 
     // Non-blocking audit log & notification after releasing row lock
     logAudit({
@@ -369,6 +415,8 @@ async function registerForBatch({
   } catch (err) {
     if (!tx.finished) await tx.rollback();
     throw err;
+  } finally {
+    await releasePaymentAmountLock(paymentLockConn);
   }
 }
 

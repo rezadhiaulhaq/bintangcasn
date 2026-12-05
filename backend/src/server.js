@@ -13,7 +13,17 @@ async function bootstrap() {
 
     const server = http.createServer(app);
     const io = new Server(server, {
-      cors: { origin: env.corsOrigin, credentials: true },
+      cors: {
+        origin: (origin, callback) => {
+          if (!origin) return callback(null, true);
+          if (origin === env.corsOrigin) return callback(null, true);
+          if (env.nodeEnv !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+            return callback(null, true);
+          }
+          return callback(new Error('Not allowed by CORS'));
+        },
+        credentials: true,
+      },
     });
 
     if (process.env.REDIS_URL) {

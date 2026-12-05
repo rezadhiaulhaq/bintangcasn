@@ -1,6 +1,7 @@
 const { Op } = require('sequelize');
-const { ExamPeriod, ExamBatch, BatchRegistration, Payment, ExamAttempt, ExamResult } = require('../models');
+const { ExamPeriod, ExamBatch, BatchRegistration, Payment, ExamAttempt, ExamResult, SystemSetting } = require('../models');
 const batchService = require('../services/batchService');
+const { parseLandingPackages } = require('../utils/landingPackagesDefaults');
 
 async function getPeriods(req, res) {
   try {
@@ -128,10 +129,28 @@ async function myRegistrations(req, res) {
       ],
       order: [['created_at', 'DESC']],
     });
-    return res.json({ success: true, data: regs });
+    const sanitized = regs.map((r) => {
+      const obj = r.toJSON();
+      if (obj.status !== 'APPROVED') {
+        obj.participant_token = null;
+        if (obj.batch) obj.batch.access_code = null;
+      }
+      return obj;
+    });
+    return res.json({ success: true, data: sanitized });
   } catch (err) {
     console.error('myRegistrations error:', err);
     return res.status(500).json({ success: false, message: 'Gagal mengambil data pendaftaran Anda.' });
+  }
+}
+
+async function getLandingPackages(req, res) {
+  try {
+    const setting = await SystemSetting.findByPk('landing_packages_json');
+    const packages = parseLandingPackages(setting?.value);
+    return res.json({ success: true, data: packages });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Gagal memuat paket tryout.' });
   }
 }
 
@@ -142,4 +161,5 @@ module.exports = {
   validateVoucher,
   registerBatch,
   myRegistrations,
+  getLandingPackages,
 };

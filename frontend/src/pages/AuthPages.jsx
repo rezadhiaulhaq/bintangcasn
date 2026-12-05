@@ -10,8 +10,9 @@ import {
 import api, { BASE_ORIGIN } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import { formatRupiah, formatTimeShort, formatSeconds } from '../utils/formatters';
-import CustomSelect from '../components/CustomSelect';
+import CustomSelect, { buildBatchSelectOption } from '../components/CustomSelect';
 import PublicNavbar from '../components/PublicNavbar';
+import BrandLogo from '../components/BrandLogo';
 
 const loginSchema = z.object({
   email: z.string().email('Email tidak valid'),
@@ -115,10 +116,10 @@ export function LoginPage() {
 export function RegisterPage() {
   const [params] = useSearchParams();
   const initialBatchId = params.get('batch') || '';
+  const initialPlan = params.get('plan') === 'MODUL_SERTIFIKAT' ? 'MODUL_SERTIFIKAT' : 'REGULER';
   const { establishSession } = useAuth();
   const [error, setError] = useState('');
-  const [successMsg, setSuccessMsg] = useState('');
-  const [mode, setMode] = useState('buy'); // 'buy' | 'account'
+  const [selectedPlan, setSelectedPlan] = useState(initialPlan); // 'REGULER' | 'MODUL_SERTIFIKAT'
   const [batches, setBatches] = useState([]);
   const [batchesLoading, setBatchesLoading] = useState(true);
   const [batchesError, setBatchesError] = useState(false);
@@ -144,12 +145,16 @@ export function RegisterPage() {
     setBatchesError(false);
     api.get('/batches')
       .then((res) => {
-        const open = (res.data.data || []).filter((b) => b.registration_status === 'OPEN');
-        setBatches(open);
-        if (open.length > 0) {
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const upcoming = (res.data.data || []).filter(
+          (b) => ['OPEN', 'FULL'].includes(b.registration_status) && (!b.exam_date || b.exam_date >= todayStr)
+        );
+        setBatches(upcoming);
+        const firstAvailable = upcoming.find((b) => (b.max_participants - b.registered_count) > 0) || null;
+        if (firstAvailable) {
           setSelectedBatchId((cur) => {
-            if (cur && open.some((b) => b.id === cur)) return cur;
-            return open[0].id;
+            if (cur && upcoming.some((b) => b.id === cur && (b.max_participants - b.registered_count) > 0)) return cur;
+            return firstAvailable.id;
           });
         }
       })
@@ -176,7 +181,8 @@ export function RegisterPage() {
   const defaultPrice = Number(qrisInfo.tryout_price || 25000);
   const isFreeBatch = Boolean(selectedBatch?.is_free || selectedBatch?.period?.is_free);
   const basePrice = selectedBatch ? (isFreeBatch ? 0 : (selectedBatch.price ?? selectedBatch.period?.price ?? defaultPrice)) : defaultPrice;
-  const finalBasePrice = voucherPreview ? Number(voucherPreview.final_amount) : basePrice;
+  const planPrice = selectedPlan === 'MODUL_SERTIFIKAT' ? 30000 : basePrice;
+  const finalBasePrice = voucherPreview ? Math.max(0, planPrice - Number(voucherPreview.discount_amount || 0)) : planPrice;
 
   const handleCheckVoucher = async () => {
     if (!selectedBatchId || !voucherCode.trim()) return;
@@ -223,29 +229,23 @@ export function RegisterPage() {
 
   const onSubmit = async (values) => {
     setError('');
-    if (mode === 'buy' && selectedBatchId) {
-      try {
-        const res = await api.post('/auth/register-and-buy', {
-          ...values,
-          batch_id: selectedBatchId,
-          formation_track: formationTrack,
-          voucher_code: voucherCode.trim() || null,
-        });
-        const data = res.data.data;
-        establishSession(data);
-        if (data.qrisInfo) setQrisInfo(data.qrisInfo);
-        setCheckoutResult(data);
-      } catch (err) {
-        setError(err.response?.data?.message || 'Registrasi dan pemesanan paket gagal.');
-      }
+    if (!selectedBatchId) {
+      setError('Pilih jadwal batch tryout terlebih dahulu.');
       return;
     }
-
     try {
-      const res = await api.post('/auth/register', values);
-      setSuccessMsg(res.data.message);
+      const res = await api.post('/auth/register-and-buy', {
+        ...values,
+        batch_id: selectedBatchId,
+        formation_track: formationTrack,
+        voucher_code: voucherCode.trim() || null,
+      });
+      const data = res.data.data;
+      establishSession(data);
+      if (data.qrisInfo) setQrisInfo(data.qrisInfo);
+      setCheckoutResult(data);
     } catch (err) {
-      setError(err.response?.data?.message || 'Registrasi gagal.');
+      setError(err.response?.data?.message || 'Registrasi dan pemesanan paket gagal.');
     }
   };
 
@@ -266,8 +266,8 @@ export function RegisterPage() {
         <div className="flex-1 flex items-center justify-center p-4 py-10">
           <div className="w-full max-w-3xl bg-white rounded-3xl shadow-[0_24px_60px_-20px_rgba(30,64,175,0.14)] border border-slate-200/80 p-6 sm:p-8 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-            <Link to="/" className="inline-flex items-center font-extrabold text-xl tracking-tight text-[#1E2030]">
-              Bintang<span className="text-[#2563EB]">CASN</span>
+            <Link to="/" className="inline-flex items-center" aria-label="Beranda Bintang CASN">
+              <BrandLogo size="md" />
             </Link>
             {!autoApproved && expMs > 0 && (
               <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-telemetry font-bold ${leftSec > 0 ? 'bg-[#FEF3C7] text-[#92400E]' : 'bg-[#FEE2E2] text-[#B91C1C]'}`}>
@@ -411,52 +411,25 @@ export function RegisterPage() {
     <div className="min-h-screen bg-[#F4F8FF] flex flex-col text-[#1E2030]">
       <PublicNavbar />
       <div className="flex-1 flex items-center justify-center p-4 py-8 sm:py-10">
-        <div className={`w-full ${mode === 'buy' ? 'max-w-4xl' : 'max-w-md'} bg-white rounded-3xl shadow-[0_24px_60px_-20px_rgba(30,64,175,0.14)] border border-slate-200/80 p-6 sm:p-8`}>
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-6 pb-5 border-b border-slate-100">
-          <div>
-            <Link to="/" className="inline-flex items-center font-extrabold text-xl tracking-tight text-[#1E2030] mb-2">
-              Bintang<span className="text-[#2563EB]">CASN</span>
-            </Link>
-            <h1 className="text-2xl font-extrabold text-[#1E2030] tracking-tight">
-              {mode === 'buy' ? 'Beli Paket Tryout & Daftar' : 'Buat Akun Peserta'}
-            </h1>
-            <p className="text-xs sm:text-sm text-[#525866] mt-1">
-              {mode === 'buy'
-                ? 'Isi data diri dan pilih paket tryout: QRIS pembayaran langsung muncul setelah daftar.'
-                : 'Daftar akun terlebih dahulu untuk melihat jadwal batch dan latihan drilling.'}
-            </p>
-          </div>
-          <div className="inline-flex rounded-full bg-[#EFF6FF] p-1 text-xs font-bold border border-[#DBEAFE]">
-            <button
-              type="button"
-              onClick={() => setMode('buy')}
-              className={`min-h-[38px] px-4 rounded-full transition-colors ${mode === 'buy' ? 'bg-[#2563EB] text-white shadow-xs' : 'text-[#525866] hover:text-[#1E2030]'}`}
-            >
-              Beli Paket TO
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('account')}
-              className={`min-h-[38px] px-4 rounded-full transition-colors ${mode === 'account' ? 'bg-[#2563EB] text-white shadow-xs' : 'text-[#525866] hover:text-[#1E2030]'}`}
-            >
-              Daftar Akun Saja
-            </button>
-          </div>
+        <div className="w-full max-w-4xl bg-white rounded-3xl shadow-[0_24px_60px_-20px_rgba(30,64,175,0.14)] border border-slate-200/80 p-6 sm:p-8">
+        <div className="mb-6 pb-5 border-b border-slate-100">
+          <Link to="/" className="inline-flex items-center mb-2" aria-label="Beranda Bintang CASN">
+            <BrandLogo size="md" />
+          </Link>
+          <h1 className="text-2xl font-extrabold text-[#1E2030] tracking-tight">
+            Beli Paket Tryout & Daftar
+          </h1>
+          <p className="text-xs sm:text-sm text-[#525866] mt-1">
+            Isi data diri dan pilih paket tryout: QRIS pembayaran langsung muncul setelah daftar.
+          </p>
         </div>
 
         {error && (
           <div className="mb-4 p-3 rounded-xl bg-[#FEE2E2] border border-rose-200 text-[#B91C1C] text-xs sm:text-sm font-medium">{error}</div>
         )}
-        {successMsg ? (
-          <div className="mt-4 p-5 rounded-2xl bg-[#ECFDF5] border border-[#A7F3D0] text-[#15803D] text-sm space-y-3">
-            <div className="flex items-center gap-2 font-bold text-base"><MailCheck className="w-5 h-5" aria-hidden="true" /> Registrasi Berhasil!</div>
-            <p>{successMsg}</p>
-            <Link to="/login" className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-full bg-[#15803D] text-white font-bold text-xs">Ke Halaman Login</Link>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit(onSubmit)} className={mode === 'buy' ? 'grid md:grid-cols-2 gap-6 items-start' : 'space-y-4'}>
+          <form onSubmit={handleSubmit(onSubmit)} className="grid md:grid-cols-2 gap-6 items-start">
             <div className="space-y-3.5">
-              {mode === 'buy' && <h2 className="text-xs font-extrabold text-[#2563EB] uppercase tracking-wider">1. Data Peserta</h2>}
+              <h2 className="text-xs font-extrabold text-[#2563EB] uppercase tracking-wider">1. Data Peserta</h2>
               <div>
                 <label htmlFor="reg-fullname" className="block text-xs font-bold text-[#1E2030] mb-1.5">Nama Lengkap</label>
                 <input id="reg-fullname" {...register('full_name')} className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-white text-sm focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 outline-none" placeholder="Nama lengkap Anda" />
@@ -484,9 +457,36 @@ export function RegisterPage() {
               </div>
             </div>
 
-            {mode === 'buy' && (
-              <div className="space-y-4 bg-[#F4F8FF] p-5 rounded-2xl border border-[#DBEAFE]">
+            <div className="space-y-4 bg-[#F4F8FF] p-5 rounded-2xl border border-[#DBEAFE]">
                 <h2 className="text-xs font-extrabold text-[#2563EB] uppercase tracking-wider">2. Pilih Paket Tryout</h2>
+
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-bold text-[#1E2030]">Pilih Paket</span>
+                  <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-white border border-slate-200">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPlan('REGULER')}
+                      className={`min-h-[40px] px-2.5 rounded-lg text-[11px] sm:text-xs font-bold transition-colors ${
+                        selectedPlan === 'REGULER'
+                          ? 'bg-[#2563EB] text-white shadow-xs'
+                          : 'text-[#525866] hover:text-[#1E2030]'
+                      }`}
+                    >
+                      Reguler ({formatRupiah(defaultPrice)})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPlan('MODUL_SERTIFIKAT')}
+                      className={`min-h-[40px] px-2.5 rounded-lg text-[11px] sm:text-xs font-bold transition-colors ${
+                        selectedPlan === 'MODUL_SERTIFIKAT'
+                          ? 'bg-[#2563EB] text-white shadow-xs'
+                          : 'text-[#525866] hover:text-[#1E2030]'
+                      }`}
+                    >
+                      Modul & Sertifikat (Rp 30.000)
+                    </button>
+                  </div>
+                </div>
 
                 <div>
                   <label htmlFor="reg-batch-select" className="block text-xs font-bold text-[#1E2030] mb-1.5">Jadwal Batch Tryout</label>
@@ -500,34 +500,18 @@ export function RegisterPage() {
                       <p className="text-xs font-bold text-[#B91C1C]">
                         Jadwal tidak dapat dimuat (server backend tidak merespons).
                       </p>
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={loadRegistrationData}
-                          className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-full bg-[#B91C1C] text-white text-[11px] font-bold"
-                        >
-                          <RefreshCw className="w-3 h-3" aria-hidden="true" />
-                          <span>Muat Ulang</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setMode('account')}
-                          className="inline-flex items-center min-h-[36px] px-3 rounded-full bg-white text-[#1E2030] border border-slate-200 text-[11px] font-bold"
-                        >
-                          Daftar Akun Saja
-                        </button>
-                      </div>
-                    </div>
-                  ) : batches.length === 0 ? (
-                    <div className="p-3.5 rounded-xl border border-dashed border-slate-300 bg-white space-y-2">
-                      <p className="text-xs text-[#525866]">Belum ada batch tryout yang sedang dibuka.</p>
                       <button
                         type="button"
-                        onClick={() => setMode('account')}
-                        className="text-xs font-bold text-[#2563EB] hover:underline"
+                        onClick={loadRegistrationData}
+                        className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-full bg-[#B91C1C] text-white text-[11px] font-bold"
                       >
-                        Lanjutkan Daftar Akun Saja
+                        <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                        <span>Muat Ulang</span>
                       </button>
+                    </div>
+                  ) : batches.length === 0 ? (
+                    <div className="p-3.5 rounded-xl border border-dashed border-slate-300 bg-white">
+                      <p className="text-xs text-[#525866]">Belum ada batch tryout yang sedang dibuka.</p>
                     </div>
                   ) : (
                     <CustomSelect
@@ -539,15 +523,7 @@ export function RegisterPage() {
                         setVoucherPreview(null);
                         setVoucherErr('');
                       }}
-                      options={batches.map((b) => {
-                        const rem = Math.max(0, b.max_participants - b.registered_count);
-                        const p = b.is_free || b.period?.is_free ? 'GRATIS' : formatRupiah(b.price ?? b.period?.price ?? defaultPrice);
-                        return {
-                          value: b.id,
-                          label: `${b.name} · ${b.exam_date} (${formatTimeShort(b.start_time)} WIB)`,
-                          sublabel: `${p} · Sisa ${rem} kursi`,
-                        };
-                      })}
+                      options={batches.map((b) => buildBatchSelectOption(b, formatTimeShort))}
                     />
                   )}
                 </div>
@@ -613,8 +589,14 @@ export function RegisterPage() {
 
                 <div className="p-3.5 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] text-xs space-y-1">
                   <div className="flex justify-between text-[#525866]">
+                    <span>Paket Dipilih:</span>
+                    <span className="font-bold text-[#1E2030]">
+                      {selectedPlan === 'MODUL_SERTIFIKAT' ? 'Tryout + Modul & Sertifikat' : 'Tryout Reguler'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-[#525866]">
                     <span>Harga Paket Tryout:</span>
-                    <span className="font-bold text-[#1E2030] font-telemetry">{isFreeBatch ? 'GRATIS' : formatRupiah(basePrice)}</span>
+                    <span className="font-bold text-[#1E2030] font-telemetry">{formatRupiah(planPrice)}</span>
                   </div>
                   {voucherPreview && (
                     <div className="flex justify-between text-[#15803D]">
@@ -633,18 +615,10 @@ export function RegisterPage() {
                   disabled={isSubmitting || !selectedBatchId}
                   className="w-full min-h-[46px] rounded-full bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] text-white font-bold text-sm hover:opacity-95 disabled:opacity-50 flex items-center justify-center gap-2 shadow-[0_12px_26px_-6px_rgba(37,99,235,0.40)] transition-opacity"
                 >
-                  {isSubmitting ? <><Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> Memproses...</> : finalBasePrice === 0 ? 'Daftar & Aktifkan Gratis' : 'Beli Paket & Munculkan QRIS'}
+                  {isSubmitting ? <><Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> Memproses...</> : 'Beli Paket & Munculkan QRIS'}
                 </button>
               </div>
-            )}
-
-            {mode === 'account' && (
-              <button type="submit" disabled={isSubmitting} className="w-full min-h-[46px] rounded-full bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] text-white font-bold text-sm hover:opacity-95 disabled:opacity-60">
-                {isSubmitting ? 'Memproses...' : 'Daftar Sekarang'}
-              </button>
-            )}
           </form>
-        )}
 
         <p className="mt-6 text-center text-sm text-[#525866]">
           Sudah punya akun? <Link to="/login" className="text-[#2563EB] font-bold hover:underline">Masuk</Link>

@@ -5,13 +5,15 @@ import {
   Calendar, ArrowRight, BookOpen, Lock, Users,
   Menu, X, Layers, Plus, Home, User as UserIcon, LayoutGrid, Send, Settings, Check,
   ChevronDown, RefreshCw, QrCode, FileDown, ShieldAlert, MessageCircle, Flag,
-  Copy, Upload, Tag, Loader2
+  Copy, Upload, Tag, Loader2, Quote, Star, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import api, { BASE_ORIGIN } from '../services/api';
+import { getSocket } from '../services/socket';
 import { formatRupiah, formatSeconds, formatTimeShort } from '../utils/formatters';
 import { useAuth } from '../contexts/AuthContext';
-import CustomSelect from '../components/CustomSelect';
+import CustomSelect, { buildBatchSelectOption } from '../components/CustomSelect';
 import PublicNavbar from '../components/PublicNavbar';
+import BrandLogo from '../components/BrandLogo';
 
 const SKD_PREVIEW_ITEMS = [
   {
@@ -143,6 +145,7 @@ export default function LandingPage() {
   const [price, setPrice] = useState(null);
   const [priceLoading, setPriceLoading] = useState(true);
   const [priceError, setPriceError] = useState(false);
+  const [landingPackages, setLandingPackages] = useState([]);
   const [qrisInfo, setQrisInfo] = useState({});
   const [adminWhatsapp, setAdminWhatsapp] = useState('');
   const [activeSubtestIdx, setActiveSubtestIdx] = useState(0);
@@ -152,10 +155,12 @@ export default function LandingPage() {
   const [miniCatSelected, setMiniCatSelected] = useState('');
   const [miniCatFlagged, setMiniCatFlagged] = useState(false);
   const [programTab, setProgramTab] = useState('TRYOUT'); // 'TRYOUT' | 'DRILLING'
-  const [batchFilter, setBatchFilter] = useState('ALL'); // 'ALL' | 'FREE' | 'PAID'
   const [formationTrack, setFormationTrack] = useState('UMUM');
   const [activeMaterialIdx, setActiveMaterialIdx] = useState(0);
   const [openFaqIdx, setOpenFaqIdx] = useState(0);
+  const [activeReviewIdx, setActiveReviewIdx] = useState(0);
+  const [reviewPaused, setReviewPaused] = useState(false);
+  const [selectedPlan, setSelectedPlan] = useState('REGULER'); // 'REGULER' | 'MODUL_SERTIFIKAT'
 
   // Inline Booking & QRIS Payment state
   const [selectedBatchId, setSelectedBatchId] = useState('');
@@ -201,6 +206,14 @@ export default function LandingPage() {
         setBatchesLoading(false);
       });
 
+    api.get('/landing-packages')
+      .then((res) => {
+        if (Array.isArray(res.data?.data) && res.data.data.length > 0) {
+          setLandingPackages(res.data.data);
+        }
+      })
+      .catch(() => {});
+
     setPriceLoading(true);
     setPriceError(false);
     api.get('/payments/qris-info')
@@ -220,6 +233,24 @@ export default function LandingPage() {
 
   useEffect(() => {
     loadLandingData();
+    const socket = getSocket();
+    const onPackagesUpdated = (pkgs) => {
+      if (Array.isArray(pkgs) && pkgs.length > 0) {
+        setLandingPackages(pkgs);
+      }
+    };
+    const onBatchUpdated = (payload) => {
+      if (!payload?.batchId) return;
+      setBatches((prev) =>
+        prev.map((b) => (b.id === payload.batchId ? { ...b, ...payload } : b))
+      );
+    };
+    socket.on('packages:updated', onPackagesUpdated);
+    socket.on('batch:updated', onBatchUpdated);
+    return () => {
+      socket.off('packages:updated', onPackagesUpdated);
+      socket.off('batch:updated', onBatchUpdated);
+    };
   }, []);
 
   useEffect(() => {
@@ -228,10 +259,21 @@ export default function LandingPage() {
     return () => clearInterval(timer);
   }, [checkoutResult]);
 
+  useEffect(() => {
+    if (reviewPaused) return undefined;
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      return undefined;
+    }
+    const timer = setInterval(() => {
+      setActiveReviewIdx((i) => (i + 1) % 3);
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [reviewPaused]);
+
   const activeSubtest = SKD_PREVIEW_ITEMS[activeSubtestIdx];
   const activeMaterial = SKD_PREVIEW_ITEMS[activeMaterialIdx];
   const activeThreshold = FORMATION_THRESHOLDS.find((f) => f.id === formationTrack) || FORMATION_THRESHOLDS[0];
-  const openBatches = batches.filter((b) => b.registration_status === 'OPEN' && (b.max_participants - b.registered_count) > 0);
+  const openBatches = batches.filter((b) => ['OPEN', 'FULL'].includes(b.registration_status));
   const selectedBookingBatch = openBatches.find((b) => b.id === selectedBatchId) || openBatches[0] || null;
   const isBookingBatchFree = Boolean(selectedBookingBatch?.is_free || selectedBookingBatch?.period?.is_free);
   const bookingBasePrice = selectedBookingBatch
@@ -336,12 +378,14 @@ export default function LandingPage() {
     }
   };
 
-  const filteredBatches = batches.filter((b) => {
-    const isFree = Boolean(b.is_free || b.period?.is_free);
-    if (batchFilter === 'FREE') return isFree;
-    if (batchFilter === 'PAID') return !isFree;
-    return true;
-  });
+  const scrollToForm = (e, plan) => {
+    if (plan) setSelectedPlan(plan);
+    const el = document.getElementById('form-booking');
+    if (el) {
+      e.preventDefault();
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
   const waDigits = adminWhatsapp.replace(/[^\d]/g, '');
 
   return (
@@ -388,7 +432,7 @@ export default function LandingPage() {
                     <a href="#keunggulan" aria-label="Keunggulan Sistem CAT" className="p-1.5 rounded-lg hover:text-[#2563EB] transition-colors">
                       <LayoutGrid className="w-4 h-4" aria-hidden="true" />
                     </a>
-                    <a href="#jadwal" aria-label="Jadwal Batch Tryout" className="p-1.5 rounded-lg hover:text-[#2563EB] transition-colors">
+                    <a href="#form-booking" aria-label="Jadwal Batch Tryout" className="p-1.5 rounded-lg hover:text-[#2563EB] transition-colors">
                       <Send className="w-4 h-4" aria-hidden="true" />
                     </a>
                     <a href="#materi" aria-label="Materi SKD CPNS" className="p-1.5 rounded-lg hover:text-[#2563EB] transition-colors">
@@ -399,7 +443,7 @@ export default function LandingPage() {
                     </a>
                   </nav>
 
-                  <div>
+                  <div className="pb-6 sm:pb-8 lg:pb-12">
                     <h1 className="text-[34px] sm:text-[42px] lg:text-[46px] font-extrabold leading-[1.12] tracking-[-0.025em]">
                       <span className="block text-[#1E2030]">Taklukkan Seleksi</span>
                       <span className="block text-[#2563EB] mt-0.5">SKD CPNS 2026</span>
@@ -419,13 +463,13 @@ export default function LandingPage() {
                           <ArrowRight className="w-4 h-4" aria-hidden="true" />
                         </Link>
                       ) : (
-                        <a
-                          href="#form-booking"
+                        <Link
+                          to="/register"
                           className="inline-flex items-center justify-center gap-2.5 min-h-[44px] px-7 rounded-full bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] text-white text-[13px] font-bold shadow-[0_14px_28px_-6px_rgba(37,99,235,0.45)] hover:opacity-95 transition-opacity"
                         >
                           <span>Daftar & Mulai</span>
                           <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                        </a>
+                        </Link>
                       )}
                     </div>
                   </div>
@@ -501,32 +545,36 @@ export default function LandingPage() {
                               <span className="font-telemetry">5G</span>
                             </div>
 
-                            {/* Phone Top Header */}
+                            {/* Mobile Web Browser URL Bar */}
+                            <div className="mx-3 mt-1 mb-1 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200/80 flex items-center justify-center gap-1 text-[8.5px] font-telemetry text-[#525866]">
+                              <Lock className="w-2.5 h-2.5 text-[#15803D]" aria-hidden="true" />
+                              <span>bintangcans.com</span>
+                            </div>
+
+                            {/* Phone Top Header (No Brand Logo/Name) */}
                             <div className="px-4 pt-2 pb-1.5 flex items-center justify-between">
-                              <span className="text-[11px] font-extrabold tracking-tight text-[#1E2030]">
-                                Bintang<span className="text-[#2563EB]">CASN</span>
+                              <span className="text-[10.5px] font-extrabold tracking-tight text-[#1E2030]">
+                                Simulasi CAT SKD
                               </span>
-                              <span className="flex flex-col gap-[3px]" aria-hidden="true">
-                                <span className="w-3.5 h-[1.5px] rounded-full bg-[#1E2030]" />
-                                <span className="w-3.5 h-[1.5px] rounded-full bg-[#1E2030]" />
-                                <span className="w-3.5 h-[1.5px] rounded-full bg-[#1E2030]" />
+                              <span className="px-2 py-0.5 rounded-full bg-[#ECFDF5] text-[#15803D] border border-[#A7F3D0] text-[8px] font-bold">
+                                SIAP UJIAN
                               </span>
                             </div>
 
                             {/* Phone Greeting */}
                             <div className="px-4 pt-1 pb-2.5">
-                              <p className="text-[10px] text-[#64697D] font-medium">Siap Lulus,</p>
-                              <p className="text-[13.5px] font-extrabold text-[#1E2030] leading-tight">Target SKD 2026</p>
+                              <p className="text-[10px] text-[#64697D] font-medium">Jadwal Tryout Anda</p>
+                              <p className="text-[13px] font-extrabold text-[#1E2030] leading-tight">Tryout Akbar SKD 2026</p>
                             </div>
 
                             {/* Phone Featured Card */}
-                            <div className="mx-3 mb-2.5 p-3 rounded-[18px] bg-gradient-to-br from-[#2563EB] to-[#1D4ED8] text-white shadow-[0_10px_24px_-8px_rgba(37,99,235,0.5)]">
+                            <div className="mx-3 mb-2.5 p-3 rounded-[18px] bg-[#2563EB] text-white shadow-[0_10px_24px_-8px_rgba(37,99,235,0.5)]">
                               <div className="flex items-center gap-2">
                                 <span className="w-6 h-6 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
                                   <LayoutGrid className="w-3 h-3 text-white" aria-hidden="true" />
                                 </span>
                                 <div>
-                                  <p className="text-[10.5px] font-bold leading-snug">Tryout SKD Serentak</p>
+                                  <p className="text-[10.5px] font-bold leading-snug">CAT SKD Serentak</p>
                                   <p className="text-[9px] text-[#DBEAFE] font-telemetry">110 Soal · 100 Menit</p>
                                 </div>
                               </div>
@@ -534,17 +582,17 @@ export default function LandingPage() {
                                 {user ? (
                                   <Link
                                     to={isAdmin ? '/admin' : '/dashboard/batches'}
-                                    className="inline-flex items-center justify-center px-3.5 py-1 rounded-full bg-[#1E40AF] hover:bg-[#1E3A8A] text-[9.5px] font-bold text-white transition-colors"
+                                    className="inline-flex items-center justify-center px-3.5 py-1 rounded-full bg-white hover:bg-[#EFF6FF] text-[9.5px] font-bold text-[#1D4ED8] transition-colors"
                                   >
-                                    Mulai
+                                    Mulai Ujian
                                   </Link>
                                 ) : (
-                                  <a
-                                    href="#form-booking"
-                                    className="inline-flex items-center justify-center px-3.5 py-1 rounded-full bg-[#1E40AF] hover:bg-[#1E3A8A] text-[9.5px] font-bold text-white transition-colors"
+                                  <Link
+                                    to="/register"
+                                    className="inline-flex items-center justify-center px-3.5 py-1 rounded-full bg-white hover:bg-[#EFF6FF] text-[9.5px] font-bold text-[#1D4ED8] transition-colors"
                                   >
-                                    Mulai
-                                  </a>
+                                    Mulai Ujian
+                                  </Link>
                                 )}
                                 <svg width="52" height="16" viewBox="0 0 56 18" fill="none" aria-hidden="true">
                                   <rect x="2" y="10" width="2.5" height="6" rx="1" fill="white" fillOpacity="0.45" />
@@ -609,14 +657,11 @@ export default function LandingPage() {
                           </div>
 
                           {/* Phone Bottom Nav Bar & iOS Home Indicator */}
-                          <div className="bg-white border-t border-slate-100/80 pt-2 pb-1.5 px-4 space-y-1.5">
+                          <div className="bg-white border-t border-slate-100/80 pt-2.5 pb-1.5 px-6 space-y-1.5">
                             <div className="flex items-center justify-between text-[#9AA0B4]">
                               <Home className="w-3.5 h-3.5 text-[#2563EB]" aria-hidden="true" />
-                              <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span className="w-7 h-7 rounded-full bg-gradient-to-br from-[#2563EB] to-[#1D4ED8] text-white inline-flex items-center justify-center shadow-[0_6px_14px_rgba(37,99,235,0.4)]">
-                                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                              </span>
                               <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
+                              <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
                               <UserIcon className="w-3.5 h-3.5" aria-hidden="true" />
                             </div>
                             <div className="flex justify-center">
@@ -676,7 +721,7 @@ export default function LandingPage() {
 
                 {/* Lower Right inside Flat-Bottom Band */}
                 <a
-                  href="#jadwal"
+                  href="#form-booking"
                   className="hidden lg:inline-flex items-center gap-4 pt-9 pb-10 pl-1 text-white group"
                 >
                   <div className="flex items-center -space-x-2">
@@ -744,7 +789,7 @@ export default function LandingPage() {
                         : 'Mode Drilling Mandiri Siap Dipakai'}
                 </p>
                 <a
-                  href="#jadwal"
+                  href="#form-booking"
                   className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-full bg-white text-[#1D4ED8] text-xs font-bold"
                 >
                   Cek Jadwal Batch
@@ -1091,62 +1136,109 @@ export default function LandingPage() {
                       <div className="rounded-[30.5px] bg-[#F4F8FF] text-[#1E2030] overflow-hidden flex flex-col justify-between min-h-[472px]">
                         <div>
                           {/* Dynamic Island & Status Bar */}
-                          <div className="px-4 pt-2.5 pb-1.5 flex items-center justify-between text-[9px] font-bold text-[#1E2030]">
+                          <div className="px-4 pt-2.5 pb-1 flex items-center justify-between text-[9px] font-bold text-[#1E2030]">
                             <span className="font-telemetry">09:41</span>
                             <span className="w-14 h-3.5 rounded-full bg-[#141722]" aria-hidden="true" />
                             <span className="font-telemetry">5G</span>
                           </div>
 
-                          {/* App Header */}
-                          <div className="px-4 pt-2 pb-2.5 flex items-center justify-between">
-                            <span className="text-[11px] font-extrabold">
-                              Bintang<span className="text-[#2563EB]">CASN</span>
+                          {/* Mobile Web Browser URL Bar */}
+                          <div className="mx-3.5 mt-1 mb-1 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200/80 flex items-center justify-center gap-1 text-[8.5px] font-telemetry text-[#525866]">
+                            <Lock className="w-2.5 h-2.5 text-[#15803D]" aria-hidden="true" />
+                            <span>bintangcans.com/exam/result</span>
+                          </div>
+
+                          {/* App Header (No Brand Logo/Name) */}
+                          <div className="px-4 pt-1.5 pb-2 flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-extrabold text-[#1E2030] whitespace-nowrap">
+                              Hasil & Pembahasan
                             </span>
-                            <span className="px-2 py-0.5 rounded-full bg-[#ECFDF5] text-[#15803D] text-[8.5px] font-bold">
+                            <span className="px-2 py-0.5 rounded-full bg-[#ECFDF5] text-[#15803D] border border-[#A7F3D0] text-[8px] font-bold whitespace-nowrap shrink-0">
                               Lulus PG
                             </span>
                           </div>
 
-                          {/* Score Summary Card */}
-                          <div className="mx-3.5 p-3.5 rounded-2xl bg-[#1E2030] text-white">
-                            <p className="text-[9px] text-slate-300">Hasil Evaluasi SKD · Jalur Umum</p>
-                            <p className="text-2xl font-extrabold font-telemetry mt-1">
-                              378 <span className="text-xs font-normal text-slate-300">/ 550</span>
+                          {/* Score Summary Card (Matches ExamResultPage, Zero Wrapping) */}
+                          <div className="mx-3.5 mb-2.5 p-3 rounded-2xl bg-[#2563EB] text-white space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-[8px] text-[#DBEAFE] font-bold uppercase tracking-wide whitespace-nowrap">
+                                Total Skor SKD
+                              </p>
+                              <span className="px-2 py-0.5 rounded-full bg-[#ECFDF5] text-[#15803D] text-[7.5px] font-bold whitespace-nowrap shrink-0">
+                                Memenuhi PG
+                              </span>
+                            </div>
+                            <p className="text-2xl font-extrabold font-telemetry leading-none">
+                              405 <span className="text-[10.5px] font-normal text-[#DBEAFE]">/ 550</span>
+                            </p>
+                            <p className="text-[8px] text-[#DBEAFE] font-telemetry whitespace-nowrap">
+                              Benar 81 · Salah 29 · Kosong 0
                             </p>
                           </div>
 
-                          {/* Subtest Rows */}
-                          <div className="px-3.5 pt-3 space-y-2">
+                          {/* Subtest 3-Column Grid (Matches Real ExamResultPage Cards) */}
+                          <div className="px-3.5 grid grid-cols-3 gap-1.5">
                             {[
-                              { label: 'TWK', val: '85 / 150', pg: 'PG 65' },
-                              { label: 'TIU', val: '115 / 175', pg: 'PG 80' },
-                              { label: 'TKP', val: '178 / 225', pg: 'PG 166' },
+                              { label: 'TWK', val: '80', max: '150', pg: 'PG 65' },
+                              { label: 'TIU', val: '100', max: '175', pg: 'PG 80' },
+                              { label: 'TKP', val: '225', max: '225', pg: 'PG 166' },
                             ].map((s) => (
                               <div
                                 key={s.label}
-                                className="bg-white rounded-xl px-3 py-2 flex items-center justify-between text-[10px] shadow-[0_2px_8px_rgba(30,64,175,0.06)]"
+                                className="bg-white rounded-xl p-2 border border-slate-200/80 space-y-1"
                               >
-                                <span className="font-bold text-[#1E2030]">{s.label}</span>
-                                <span className="text-[#525866] font-telemetry">{s.pg}</span>
-                                <span className="font-extrabold text-[#15803D] font-telemetry">{s.val}</span>
+                                <div className="flex items-center justify-between gap-1">
+                                  <span className="text-[8.5px] font-extrabold text-[#1E2030]">{s.label}</span>
+                                  <CheckCircle2 className="w-3 h-3 text-[#16A34A] shrink-0" aria-hidden="true" />
+                                </div>
+                                <p className="text-[11px] font-extrabold font-telemetry text-[#1E2030] leading-none">
+                                  {s.val}<span className="text-[7.5px] font-normal text-[#525866]">/{s.max}</span>
+                                </p>
+                                <p className="text-[7.5px] font-telemetry text-[#525866]">{s.pg}</p>
                               </div>
                             ))}
                           </div>
 
-                          {/* Verification Card */}
-                          <div className="mx-3.5 mt-3 p-2.5 rounded-xl bg-[#EFF6FF] border border-[#DBEAFE] flex items-center justify-between text-[9.5px]">
-                            <span className="font-semibold text-[#1E40AF]">Sertifikat Digital</span>
-                            <span className="font-bold text-[#2563EB]">QR Terverifikasi</span>
+                          {/* Real Sample Pembahasan Soal (A-E Options, Matches Real ExamResultPage) */}
+                          <div className="mx-3.5 mt-2.5 p-2.5 rounded-2xl bg-white border border-slate-200/80 space-y-1.5 text-[8px]">
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="px-2 py-0.5 rounded-full bg-[#EFF6FF] text-[#1D4ED8] font-bold font-telemetry">
+                                No. 1 · TWK
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full bg-[#FEE2E2] text-[#B91C1C] font-bold">
+                                Salah
+                              </span>
+                            </div>
+                            <p className="font-bold text-[#1E2030] leading-snug">
+                              Semboyan Bhinneka Tunggal Ika diambil dari kitab...
+                            </p>
+                            <div className="space-y-1">
+                              <div className="px-2 py-1 rounded-lg bg-[#ECFDF5] border border-[#A7F3D0] text-[#15803D] font-semibold flex items-center justify-between gap-1">
+                                <span>A. Sutasoma</span>
+                                <span className="text-[7px] font-bold">Kunci</span>
+                              </div>
+                              <div className="px-2 py-1 rounded-lg bg-[#FEE2E2] border border-[#FECACA] text-[#B91C1C] font-semibold flex items-center justify-between gap-1">
+                                <span>B. Negarakertagama</span>
+                                <span className="text-[7px] font-bold">Anda</span>
+                              </div>
+                              <div className="px-2 py-1 rounded-lg bg-[#F8FAFC] border border-slate-200 text-[#525866]">
+                                C. Pararaton
+                              </div>
+                              <div className="px-2 py-1 rounded-lg bg-[#F8FAFC] border border-slate-200 text-[#525866]">
+                                D. Arjunawiwaha
+                              </div>
+                              <div className="px-2 py-1 rounded-lg bg-[#F8FAFC] border border-slate-200 text-[#525866]">
+                                E. Bharatayuddha
+                              </div>
+                            </div>
+                            <div className="p-2 rounded-xl bg-[#F4F8FF] border border-[#DBEAFE] text-[#1E2030] leading-snug">
+                              <strong className="text-[#1D4ED8]">Pembahasan:</strong> Tertulis dalam Kitab Sutasoma karya Mpu Tantular.
+                            </div>
                           </div>
                         </div>
 
-                        {/* Bottom Action & iOS Home Indicator */}
-                        <div className="px-3.5 pt-3 pb-2 space-y-2.5 bg-white border-t border-slate-100">
-                          <div className="text-center">
-                            <span className="inline-block w-full py-2 rounded-full bg-[#2563EB] text-white text-[10px] font-bold shadow-xs">
-                              Unduh Sertifikat QR
-                            </span>
-                          </div>
+                        {/* Clean iOS Home Indicator Only */}
+                        <div className="pt-2 pb-2 bg-[#F4F8FF]">
                           <div className="flex justify-center">
                             <span className="w-16 h-1 rounded-full bg-slate-300" aria-hidden="true" />
                           </div>
@@ -1175,13 +1267,13 @@ export default function LandingPage() {
                       <ArrowRight className="w-4 h-4" aria-hidden="true" />
                     </Link>
                   ) : (
-                    <a
-                      href="#form-booking"
+                    <Link
+                      to="/register"
                       className="inline-flex items-center justify-center gap-2.5 min-h-[46px] px-7 rounded-full bg-white text-[#1D4ED8] text-sm font-bold shadow-[0_14px_28px_-6px_rgba(15,23,42,0.28)] hover:bg-[#EFF6FF] transition-colors"
                     >
                       <span>Buat Akun & Daftar Batch</span>
                       <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                    </a>
+                    </Link>
                   )}
                 </div>
               </div>
@@ -1189,158 +1281,136 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* Section 5: Jadwal Batch Tryout */}
-        <section id="jadwal" className="scroll-mt-20 py-16 max-w-[1220px] mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-4">
-            <div>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-[#1E2030]">Jadwal Batch Tryout Tersedia</h2>
-              <p className="mt-2 text-sm text-[#525866]">
-                Hingga 7 batch per hari dengan kuota maksimal 100 peserta per batch agar pelaksanaan serentak tetap stabil.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Filter tipe jadwal batch">
-              {[
-                { key: 'ALL', label: 'Semua' },
-                { key: 'FREE', label: 'Gratis' },
-                { key: 'PAID', label: 'Berbayar' },
-              ].map((tab) => (
-                <button
-                  key={tab.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={batchFilter === tab.key}
-                  onClick={() => setBatchFilter(tab.key)}
-                  className={`min-h-[44px] px-4 rounded-full text-xs font-bold border transition-colors ${
-                    batchFilter === tab.key
-                      ? 'bg-[#2563EB] text-white border-[#2563EB]'
-                      : 'bg-white text-[#525866] border-slate-200 hover:border-[#2563EB]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {batchesLoading ? (
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4" aria-live="polite">
-              {[0, 1, 2, 3].map((idx) => (
-                <div key={idx} className="p-5 rounded-2xl border border-slate-100 bg-[#F4F8FF] animate-pulse space-y-3">
-                  <div className="h-4 w-28 bg-slate-200 rounded" />
-                  <div className="h-3 w-24 bg-slate-200 rounded" />
-                  <div className="h-4 w-32 bg-slate-200 rounded" />
-                  <div className="pt-4 h-10 w-full bg-slate-200 rounded-xl" />
-                </div>
-              ))}
-            </div>
-          ) : batchesError ? (
-            <div className="p-8 text-center rounded-2xl border border-rose-200 bg-rose-50/70 space-y-3">
-              <p className="text-sm font-bold text-rose-800">Jadwal batch belum berhasil dimuat dari server.</p>
-              <p className="text-xs text-rose-700">Periksa koneksi internet Anda lalu muat ulang jadwal.</p>
-              <button
-                type="button"
-                onClick={loadLandingData}
-                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-full bg-rose-700 text-white text-xs font-bold hover:bg-rose-800 transition-colors"
-              >
-                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Muat Ulang Jadwal</span>
-              </button>
-            </div>
-          ) : filteredBatches.length === 0 ? (
-            <div className="p-8 text-center rounded-2xl border border-dashed border-slate-300 bg-[#F4F8FF] space-y-3">
-              <p className="text-sm font-bold text-[#1E2030]">
-                {batches.length === 0
-                  ? 'Belum ada batch tryout yang dibuka saat ini.'
-                  : 'Tidak ada batch pada kategori filter ini.'}
-              </p>
-              <p className="text-xs text-[#525866]">
-                Anda tetap dapat membuat akun dan berlatih langsung lewat fitur Drilling Mandiri per subtes.
-              </p>
-              <Link
-                to={user ? '/dashboard/drilling' : '/register'}
-                className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-full bg-[#2563EB] text-white text-xs font-bold hover:bg-[#1D4ED8] transition-colors"
-              >
-                {user ? 'Buka Drilling Mandiri' : 'Daftar & Coba Drilling'}
-              </Link>
-            </div>
-          ) : (
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {filteredBatches.map((b) => {
-                const remaining = Math.max(0, b.max_participants - b.registered_count);
-                const isFree = Boolean(b.is_free || b.period?.is_free);
-                const batchPrice = b.price ?? b.period?.price ?? price;
-                return (
-                  <div
-                    key={b.id}
-                    className="p-5 rounded-2xl border border-slate-100 bg-white shadow-[0_14px_34px_-14px_rgba(30,64,175,0.10)] flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-[#1E2030] text-sm">{b.name}</span>
-                        <span
-                          className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full font-telemetry shrink-0 ${
-                            remaining > 0 ? 'bg-[#ECFDF5] text-[#15803D]' : 'bg-[#FEE2E2] text-[#B91C1C]'
-                          }`}
-                        >
-                          {remaining > 0 ? `Sisa ${remaining}` : 'Penuh'}
-                        </span>
-                      </div>
-                      <p className="text-xs text-[#525866] mt-2 flex items-center gap-1.5 font-telemetry">
-                        <Calendar className="w-3.5 h-3.5 text-[#2563EB]" aria-hidden="true" />
-                        <span>{b.exam_date}</span>
-                      </p>
-                      <p className="text-sm font-bold text-[#2563EB] mt-2 flex items-center gap-1.5 font-telemetry">
-                        <Clock className="w-4 h-4" aria-hidden="true" />
-                        <span>{formatTimeShort(b.start_time)}–{formatTimeShort(b.end_time)} WIB</span>
-                      </p>
-                    </div>
-
-                    <div className="mt-4 pt-3 border-t border-slate-100 space-y-3">
-                      <div className="flex items-center justify-between text-xs text-[#525866]">
-                        <span className="flex items-center gap-1 font-telemetry">
-                          <Users className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>{b.registered_count}/{b.max_participants}</span>
-                        </span>
-                        <span className="font-extrabold text-[#1E2030] font-telemetry">
-                          {isFree ? 'GRATIS' : batchPrice ? formatRupiah(batchPrice) : 'Cek di Dashboard'}
-                        </span>
-                      </div>
-                      {remaining > 0 && b.registration_status === 'OPEN' && (
-                        user ? (
-                          <Link
-                            to={isAdmin ? '/admin/batches' : `/dashboard/batches?batch=${b.id}`}
-                            className={`w-full inline-flex items-center justify-center min-h-[44px] rounded-full text-xs font-bold transition-colors ${
-                              isFree
-                                ? 'bg-[#ECFDF5] text-[#15803D] hover:bg-[#D1FAE5]'
-                                : 'bg-[#2563EB] text-white hover:bg-[#1D4ED8]'
-                            }`}
-                          >
-                            {isFree ? 'Daftar Batch Gratis' : 'Pilih Jadwal Batch'}
-                          </Link>
-                        ) : (
-                          <a
-                            href="#form-booking"
-                            onClick={() => {
-                              setSelectedBatchId(b.id);
-                              setVoucherPreview(null);
-                              setVoucherErr('');
-                            }}
-                            className={`w-full inline-flex items-center justify-center min-h-[44px] rounded-full text-xs font-bold transition-colors ${
-                              isFree
-                                ? 'bg-[#ECFDF5] text-[#15803D] hover:bg-[#D1FAE5]'
-                                : 'bg-[#2563EB] text-white hover:bg-[#1D4ED8]'
-                            }`}
-                          >
-                            {isFree ? 'Daftar Batch Gratis' : 'Pilih Jadwal Batch'}
-                          </a>
-                        )
-                      )}
+        {/* Section 5: Ulasan & Pengalaman Simulasi */}
+        <section id="ulasan" className="scroll-mt-20 py-16 bg-white">
+          <div className="max-w-[1220px] mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-12 gap-10 items-center">
+            {/* Left: Visual Rating & Evaluation Card */}
+            <div className="lg:col-span-5">
+              <div className="relative rounded-3xl bg-[#EFF6FF] p-6 sm:p-8 border border-[#DBEAFE]">
+                <div className="rounded-2xl bg-gradient-to-br from-[#2563EB] to-[#1D4ED8] text-white p-6 space-y-4 shadow-[0_20px_44px_-16px_rgba(37,99,235,0.45)]">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#BFDBFE]">
+                      Umpan Balik Simulasi
+                    </span>
+                    <div className="flex items-center gap-0.5 text-[#FBBF24]" aria-label="5 bintang">
+                      {[0, 1, 2, 3, 4].map((s) => (
+                        <Star key={s} className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                      ))}
                     </div>
                   </div>
-                );
-              })}
+                  <p className="text-lg font-extrabold leading-snug">
+                    Pengalaman Ujian CAT Mendekati Kondisi Asli
+                  </p>
+                  <ul className="space-y-2 text-xs text-[#EFF6FF] pt-2 border-t border-white/20">
+                    {[
+                      'Timer sinkron server & simpan jawaban otomatis',
+                      'Evaluasi passing grade per jalur formasi',
+                      'Pembahasan terstruktur, modul & sertifikat QR',
+                    ].map((item) => (
+                      <li key={item} className="flex items-center gap-2">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-[#BFDBFE] shrink-0" aria-hidden="true" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="mt-4 rounded-2xl bg-white border border-slate-200/80 px-4 py-3 flex items-center justify-between gap-3 shadow-xs">
+                  <div>
+                    <p className="text-xs font-extrabold text-[#1E2030]">Contoh Ulasan Tampilan</p>
+                    <p className="text-[11px] text-[#525866]">Berdasarkan alur fitur Bintang CASN</p>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-[#EFF6FF] text-[#1D4ED8] text-xs font-bold font-telemetry">
+                    3 Ulasan
+                  </span>
+                </div>
+              </div>
             </div>
-          )}
+
+            {/* Right: Quote Carousel (Auto-rotates every 3s) */}
+            <div
+              className="lg:col-span-7 space-y-6"
+              onMouseEnter={() => setReviewPaused(true)}
+              onMouseLeave={() => setReviewPaused(false)}
+            >
+              {(() => {
+                const reviews = [
+                  {
+                    quote:
+                      'Antarmuka ujiannya ringkas dan tidak membingungkan. Timer sinkron server membuat ritme pengerjaan 110 soal dalam 100 menit terasa disiplin seperti ujian sesungguhnya.',
+                    name: 'Raka Pratama',
+                    location: 'Analis Kebijakan, Pemprov Jawa Barat (Bandung)',
+                    focus: 'Simulasi CAT · Jalur Umum',
+                  },
+                  {
+                    quote:
+                      'Setelah selesai, skor TWK, TIU, dan TKP langsung dibandingkan dengan ambang batas jalur Cumlaude. Filter jawaban salahnya membantu fokus mengulang materi yang masih kurang.',
+                    name: 'Nadia Kusuma',
+                    location: 'Penata Layanan Operasional, Pemkot Surabaya',
+                    focus: 'Paket Modul & Sertifikat · Jalur Cumlaude',
+                  },
+                  {
+                    quote:
+                      'Proses daftar dan pembayaran QRIS dengan kode unik 3 digit praktis, jadwal batch jelas sisa kursinya, dan sertifikat ringkasan skor ber-QR mudah diunduh setelah sesi selesai.',
+                    name: 'Bagas Permana',
+                    location: 'Pranata Komputer Pertama, Pemprov DI Yogyakarta',
+                    focus: 'Paket Modul & Sertifikat · Batch Reguler',
+                  },
+                ];
+                const activeReview = reviews[activeReviewIdx] || reviews[0];
+                return (
+                  <>
+                    <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-[#EFF6FF] text-[#2563EB]">
+                      <Quote className="w-6 h-6" aria-hidden="true" />
+                    </div>
+                    <blockquote className="text-lg sm:text-xl font-bold text-[#1E2030] leading-relaxed">
+                      "{activeReview.quote}"
+                    </blockquote>
+                    <div className="space-y-1">
+                      <p className="text-base font-extrabold text-[#1E2030]">{activeReview.name}</p>
+                      <p className="text-xs sm:text-sm font-medium text-[#525866]">{activeReview.location}</p>
+                      <p className="text-xs font-semibold text-[#2563EB]">{activeReview.focus}</p>
+                    </div>
+                    <div className="flex items-center justify-between gap-4 pt-2">
+                      <div className="flex items-center gap-2" role="tablist" aria-label="Pilih ulasan peserta">
+                        {reviews.map((r, idx) => (
+                          <button
+                            key={r.name}
+                            type="button"
+                            role="tab"
+                            aria-selected={activeReviewIdx === idx}
+                            aria-label={`Ulasan ${idx + 1}`}
+                            onClick={() => setActiveReviewIdx(idx)}
+                            className={`h-2.5 rounded-full transition-all ${
+                              activeReviewIdx === idx ? 'w-8 bg-[#2563EB]' : 'w-2.5 bg-slate-300 hover:bg-slate-400'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          aria-label="Ulasan sebelumnya"
+                          onClick={() => setActiveReviewIdx((i) => (i - 1 + reviews.length) % reviews.length)}
+                          className="inline-flex items-center justify-center w-11 h-11 rounded-full border border-slate-200 bg-white text-[#1E2030] hover:border-[#2563EB] hover:text-[#2563EB] transition-colors"
+                        >
+                          <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Ulasan berikutnya"
+                          onClick={() => setActiveReviewIdx((i) => (i + 1) % reviews.length)}
+                          className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-[#2563EB] text-white hover:bg-[#1D4ED8] transition-colors"
+                        >
+                          <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+          </div>
         </section>
 
         {/* Section 6: Kisi-Kisi Materi SKD & Passing Grade per Jalur Formasi */}
@@ -1451,116 +1521,155 @@ export default function LandingPage() {
                   Pilihan Paket Tryout SKD CPNS
                 </h2>
                 <p className="mt-2 text-sm text-[#525866] leading-relaxed">
-                  Mulai dari akun gratis untuk latihan drilling dasar hingga paket batch simulasi CAT serentak dengan sertifikat skor ber-QR.
+                  Pilih paket simulasi CAT SKD CPNS sesuai kebutuhan Anda. Pembayaran sekali per batch via QRIS dengan kode unik dan dukungan voucher.
                 </p>
               </div>
 
               <div className="grid md:grid-cols-2 gap-6 max-w-4xl mx-auto items-stretch">
-                {/* Card 1: Akun Gratis & Batch Gratis */}
-                <div className="rounded-3xl bg-[#F4F8FF] border border-slate-200 p-6 sm:p-8 flex flex-col justify-between">
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="px-3 py-1 rounded-full bg-white border border-slate-200 text-[#1E2030] text-xs font-bold">
-                        Akses Awal
-                      </span>
-                      <span className="text-xs font-semibold text-[#525866]">Tanpa Biaya</span>
-                    </div>
-                    <div>
-                      <h3 className="text-xl font-extrabold text-[#1E2030]">Akun & Batch Gratis</h3>
-                      <div className="mt-2 flex items-baseline gap-1.5">
-                        <span className="text-3xl font-extrabold text-[#1E2030] font-telemetry">Rp 0</span>
-                        <span className="text-xs font-medium text-[#525866]">/ akun peserta</span>
-                      </div>
-                      <p className="mt-2 text-xs sm:text-sm text-[#525866] leading-relaxed">
-                        Cocok untuk mencoba antarmuka CAT dan mengikuti batch gratis yang sedang dibuka.
-                      </p>
-                    </div>
-                    <ul className="space-y-2.5 pt-2 border-t border-slate-200/80 text-xs sm:text-sm text-[#1E2030]">
-                      {[
-                        'Akses batch tryout gratis sesuai jadwal terbuka',
-                        'Latihan Drilling Mandiri per subtes (TWK, TIU, TKP)',
-                        'Evaluasi skor otomatis vs ambang batas formasi',
-                        'Pembahasan soal setelah sesi latihan selesai',
-                      ].map((feat) => (
-                        <li key={feat} className="flex items-start gap-2.5">
-                          <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0 mt-0.5" aria-hidden="true" />
-                          <span>{feat}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
+                {(landingPackages.length > 0
+                  ? landingPackages
+                  : [
+                      {
+                        key: 'REGULER',
+                        name: 'Paket Tryout Reguler',
+                        badge: 'Simulasi CAT',
+                        right_label: 'QRIS + Voucher',
+                        price: price ?? 25000,
+                        original_price: 50000,
+                        unit: '/ batch reguler',
+                        description: 'Simulasi CAT serentak 110 soal dengan timer sinkron server dan evaluasi skor langsung.',
+                        features: [
+                          'Simulasi CAT serentak 110 soal (TWK, TIU, TKP) dalam 100 menit',
+                          'Timer sinkron server dengan simpan jawaban otomatis',
+                          'Evaluasi skor otomatis vs ambang batas jalur formasi',
+                          'Pembahasan soal & peringkat peserta per batch',
+                        ],
+                        cta_label: 'Pilih Paket Reguler',
+                        is_featured: false,
+                      },
+                      {
+                        key: 'MODUL_SERTIFIKAT',
+                        name: 'Paket Tryout + Modul & Sertifikat',
+                        badge: 'Modul & Sertifikat',
+                        right_label: 'QRIS + Voucher',
+                        price: 30000,
+                        original_price: 60000,
+                        unit: '/ batch lengkap',
+                        description: 'Semua fasilitas tryout serentak ditambah modul materi SKD dan sertifikat skor PDF ber-QR.',
+                        features: [
+                          'Semua fasilitas Simulasi CAT Serentak 110 soal (100 menit)',
+                          'Akses Modul Materi & Latihan Drilling SKD per subtes',
+                          'Pembahasan lengkap, filter jawaban salah & analisis waktu per soal',
+                          'Peringkat batch per jalur formasi (Umum, Cumlaude, Disabilitas/Papua)',
+                          'Sertifikat ringkasan skor PDF dengan kode verifikasi QR',
+                        ],
+                        cta_label: 'Pilih Paket 30K (Modul & Sertifikat)',
+                        is_featured: true,
+                      },
+                    ]
+                ).map((pkg) => {
+                  const featured = Boolean(pkg.is_featured);
+                  const activePrice = Number(pkg.price) || 0;
+                  const strikePrice = Number(pkg.original_price) || 0;
+                  const hasStrike = strikePrice > activePrice;
 
-                  <div className="mt-6 pt-4">
-                    <a
-                      href="#form-booking"
-                      className="w-full inline-flex items-center justify-center min-h-[44px] px-5 rounded-full bg-white border border-slate-300 text-[#1E2030] text-xs sm:text-sm font-bold hover:bg-slate-50 transition-colors"
+                  return (
+                    <div
+                      key={pkg.key || pkg.name}
+                      className={`rounded-3xl p-6 sm:p-8 flex flex-col justify-between ${
+                        featured
+                          ? 'bg-[#2563EB] text-white shadow-[0_24px_60px_-20px_rgba(37,99,235,0.42)]'
+                          : 'bg-[#F4F8FF] border border-slate-200 text-[#1E2030]'
+                      }`}
                     >
-                      Daftar Akun Gratis
-                    </a>
-                  </div>
-                </div>
-
-                {/* Card 2: Paket Tryout Batch SKD */}
-                <div className="rounded-3xl bg-gradient-to-br from-[#2563EB] to-[#1D4ED8] text-white p-6 sm:p-8 shadow-[0_24px_60px_-20px_rgba(37,99,235,0.42)] flex flex-col justify-between">
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="px-3 py-1 rounded-full bg-[#1E40AF] text-white text-xs font-bold">
-                        Simulasi Serentak
-                      </span>
-                      <span className="text-xs font-semibold text-[#EFF6FF]">QRIS + Voucher</span>
-                    </div>
-                    <div>
-                      <h3 className="text-xl font-extrabold text-white">Paket Tryout Batch SKD</h3>
-                      <div className="mt-2 flex items-baseline gap-1.5">
-                        {priceLoading ? (
-                          <span className="text-xl font-bold font-telemetry text-[#EFF6FF]">Memuat tarif...</span>
-                        ) : priceError || price === null ? (
-                          <span className="text-2xl font-extrabold font-telemetry text-white">Tarif per Batch</span>
-                        ) : (
-                          <>
-                            <span className="text-3xl font-extrabold font-telemetry text-white">{formatRupiah(price)}</span>
-                            <span className="text-xs font-medium text-[#EFF6FF]">/ batch reguler</span>
-                          </>
-                        )}
+                      <div className="space-y-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`px-3 py-1 rounded-full text-xs font-bold ${
+                              featured
+                                ? 'bg-[#1E40AF] text-white'
+                                : 'bg-white border border-slate-200 text-[#1E2030]'
+                            }`}
+                          >
+                            {pkg.badge || 'Simulasi CAT'}
+                          </span>
+                          <span className={`text-xs font-semibold ${featured ? 'text-[#EFF6FF]' : 'text-[#525866]'}`}>
+                            {pkg.right_label || 'QRIS + Voucher'}
+                          </span>
+                        </div>
+                        <div>
+                          <h3 className={`text-xl font-extrabold ${featured ? 'text-white' : 'text-[#1E2030]'}`}>
+                            {pkg.name}
+                          </h3>
+                          {hasStrike && (
+                            <div className="mt-2 flex items-center gap-2">
+                              <span className={`text-sm font-telemetry line-through ${featured ? 'text-[#DBEAFE]/80' : 'text-slate-400'}`}>
+                                {formatRupiah(strikePrice)}
+                              </span>
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold font-telemetry ${
+                                featured ? 'bg-[#1E40AF] text-[#FEF08A]' : 'bg-[#FEE2E2] text-[#B91C1C]'
+                              }`}>
+                                Hemat {Math.round(((strikePrice - activePrice) / strikePrice) * 100)}%
+                              </span>
+                            </div>
+                          )}
+                          <div className={`${hasStrike ? 'mt-0.5' : 'mt-2'} flex items-baseline gap-1.5`}>
+                            {priceLoading && landingPackages.length === 0 ? (
+                              <span className={`text-xl font-bold font-telemetry ${featured ? 'text-[#EFF6FF]' : 'text-[#525866]'}`}>
+                                Memuat tarif...
+                              </span>
+                            ) : (
+                              <>
+                                <span className={`text-3xl font-extrabold font-telemetry ${featured ? 'text-white' : 'text-[#1E2030]'}`}>
+                                  {formatRupiah(activePrice)}
+                                </span>
+                                <span className={`text-xs font-medium ${featured ? 'text-[#EFF6FF]' : 'text-[#525866]'}`}>
+                                  {pkg.unit || '/ batch'}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                          <p className={`mt-2 text-xs sm:text-sm leading-relaxed ${featured ? 'text-[#EFF6FF]' : 'text-[#525866]'}`}>
+                            {pkg.description}
+                          </p>
+                        </div>
+                        <ul className={`space-y-2.5 pt-2 border-t text-xs sm:text-sm ${
+                          featured ? 'border-white/20 text-white' : 'border-slate-200/80 text-[#1E2030]'
+                        }`}>
+                          {(pkg.features || []).map((feat) => (
+                            <li key={feat} className="flex items-start gap-2.5">
+                              <CheckCircle2
+                                className={`w-4 h-4 shrink-0 mt-0.5 ${featured ? 'text-[#BFDBFE]' : 'text-[#15803D]'}`}
+                                aria-hidden="true"
+                              />
+                              <span>{feat}</span>
+                            </li>
+                          ))}
+                        </ul>
                       </div>
-                      <p className="mt-2 text-xs sm:text-sm text-[#EFF6FF] leading-relaxed">
-                        {priceError || price === null
-                          ? 'Nominal resmi tampil otomatis saat server aktif. Mendukung potongan kode voucher.'
-                          : 'Pembayaran sekali per batch via QRIS dengan kode unik 3 digit dan dukungan kode voucher.'}
-                      </p>
-                    </div>
-                    <ul className="space-y-2.5 pt-2 border-t border-white/20 text-xs sm:text-sm text-white">
-                      {[
-                        'Simulasi CAT serentak 110 soal (TWK, TIU, TKP) dalam 100 menit',
-                        'Timer sinkron server dengan simpan jawaban otomatis',
-                        'Peringkat batch per jalur formasi (Umum, Cumlaude, Disabilitas/Papua)',
-                        'Pembahasan lengkap, filter jawaban salah & analisis waktu per soal',
-                        'Sertifikat ringkasan skor PDF dengan kode verifikasi QR',
-                      ].map((feat) => (
-                        <li key={feat} className="flex items-start gap-2.5">
-                          <CheckCircle2 className="w-4 h-4 text-[#BFDBFE] shrink-0 mt-0.5" aria-hidden="true" />
-                          <span>{feat}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
 
-                  <div className="mt-6 pt-4">
-                    <a
-                      href="#form-booking"
-                      className="w-full inline-flex items-center justify-center min-h-[44px] px-5 rounded-full bg-white text-[#1D4ED8] text-xs sm:text-sm font-bold hover:bg-[#EFF6FF] transition-colors"
-                    >
-                      Pesan Slot Batch Sekarang
-                    </a>
-                  </div>
-                </div>
+                      <div className="mt-6 pt-4">
+                        <Link
+                          to={`/register?plan=${encodeURIComponent(pkg.key || 'REGULER')}`}
+                          className={`w-full inline-flex items-center justify-center min-h-[44px] px-5 rounded-full text-xs sm:text-sm font-bold transition-colors ${
+                            featured
+                              ? 'bg-white text-[#1D4ED8] hover:bg-[#EFF6FF]'
+                              : 'bg-white border border-slate-300 text-[#1E2030] hover:bg-slate-50'
+                          }`}
+                        >
+                          {pkg.cta_label || 'Pilih Paket'}
+                        </Link>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
             {/* Alur Pendaftaran + Form Booking & QRIS */}
-            <div id="form-booking" className="scroll-mt-24 grid lg:grid-cols-12 gap-10 items-start">
+            <div className="grid lg:grid-cols-12 gap-10 items-start">
             {/* Left: 4 Registration Steps + Live QRIS Info Card */}
-            <div className="lg:col-span-5 space-y-6">
+            <div className="lg:col-span-5 order-2 lg:order-1 space-y-6">
               <div>
                 <h2 className="text-2xl sm:text-3xl font-extrabold text-[#1E2030]">
                   Pendaftaran & Pembayaran QRIS
@@ -1635,7 +1744,7 @@ export default function LandingPage() {
             </div>
 
             {/* Right: Real Interactive Registration + Batch Booking + QRIS Checkout */}
-            <div className="lg:col-span-7">
+            <div id="form-booking" className="lg:col-span-7 order-1 lg:order-2 scroll-mt-24">
               {checkoutResult ? (() => {
                 const { payment, batch, user: regUser, autoApproved } = checkoutResult;
                 const activeQris = checkoutResult.qrisInfo || qrisInfo;
@@ -1821,8 +1930,37 @@ export default function LandingPage() {
                       </p>
                     </div>
                     <span className="px-3 py-1 rounded-full bg-[#EFF6FF] text-[#1D4ED8] text-xs font-bold font-telemetry">
-                      {isBookingBatchFree ? 'GRATIS' : bookingFinalPrice > 0 ? formatRupiah(bookingFinalPrice) : 'Cek Batch'}
+                      {selectedPlan === 'MODUL_SERTIFIKAT'
+                        ? formatRupiah(30000)
+                        : bookingFinalPrice > 0
+                          ? formatRupiah(bookingFinalPrice)
+                          : 'Cek Batch'}
                     </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#F4F8FF] border border-slate-200/80">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPlan('REGULER')}
+                      className={`min-h-[40px] px-3 rounded-lg text-xs font-bold transition-colors ${
+                        selectedPlan === 'REGULER'
+                          ? 'bg-[#2563EB] text-white shadow-xs'
+                          : 'text-[#525866] hover:text-[#1E2030]'
+                      }`}
+                    >
+                      Paket Reguler ({price ? formatRupiah(price) : 'Reguler'})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPlan('MODUL_SERTIFIKAT')}
+                      className={`min-h-[40px] px-3 rounded-lg text-xs font-bold transition-colors ${
+                        selectedPlan === 'MODUL_SERTIFIKAT'
+                          ? 'bg-[#2563EB] text-white shadow-xs'
+                          : 'text-[#525866] hover:text-[#1E2030]'
+                      }`}
+                    >
+                      Modul & Sertifikat (Rp 30.000)
+                    </button>
                   </div>
 
                   {bookingError && (
@@ -1843,16 +1981,7 @@ export default function LandingPage() {
                           setVoucherPreview(null);
                           setVoucherErr('');
                         }}
-                        options={openBatches.map((b) => {
-                          const rem = Math.max(0, b.max_participants - b.registered_count);
-                          const free = Boolean(b.is_free || b.period?.is_free);
-                          const bp = b.price ?? b.period?.price ?? price;
-                          return {
-                            value: b.id,
-                            label: `${b.name} · ${b.exam_date} (${formatTimeShort(b.start_time)} WIB)`,
-                            sublabel: `Sisa ${rem} kursi · ${free ? 'GRATIS' : bp ? formatRupiah(bp) : 'Reguler'}`,
-                          };
-                        })}
+                        options={openBatches.map((b) => buildBatchSelectOption(b, formatTimeShort))}
                       />
                     </div>
 
@@ -2096,8 +2225,8 @@ export default function LandingPage() {
       <footer className="bg-[#EDF3FC] border-t border-slate-200/80 text-[#525866]">
         <div className="max-w-[1220px] mx-auto px-4 sm:px-6 lg:px-8 py-12 grid md:grid-cols-12 gap-8">
           <div className="md:col-span-5 space-y-3">
-            <Link to="/" className="inline-flex items-center font-extrabold text-xl tracking-tight text-[#1E2030]">
-              Bintang<span className="text-[#2563EB]">CASN</span>
+            <Link to="/" className="inline-flex items-center" aria-label="Beranda Bintang CASN">
+              <BrandLogo size="md" showSubtitle />
             </Link>
             <p className="text-xs sm:text-sm leading-relaxed max-w-sm">
               Platform simulasi ujian CAT dan latihan drilling soal SKD CPNS 2026–2027 untuk persiapan mandiri calon aparatur sipil negara.
@@ -2109,7 +2238,7 @@ export default function LandingPage() {
             <ul className="space-y-1.5">
               <li><a href="#keunggulan" className="hover:text-[#2563EB]">Keunggulan CAT</a></li>
               <li><a href="#program" className="hover:text-[#2563EB]">Tryout & Drilling</a></li>
-              <li><a href="#jadwal" className="hover:text-[#2563EB]">Jadwal Batch</a></li>
+              <li><a href="#form-booking" className="hover:text-[#2563EB]">Jadwal Batch</a></li>
               <li><a href="#materi" className="hover:text-[#2563EB]">Kisi-Kisi & Passing Grade</a></li>
               <li><a href="#harga" className="hover:text-[#2563EB]">Alur & Biaya</a></li>
               <li><a href="#faq" className="hover:text-[#2563EB]">FAQ Peserta</a></li>
@@ -2125,12 +2254,12 @@ export default function LandingPage() {
               >
                 Masuk Akun
               </Link>
-              <a
-                href="#form-booking"
+              <Link
+                to="/register"
                 className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-full bg-[#2563EB] text-white font-bold hover:bg-[#1D4ED8]"
               >
                 Daftar Peserta
-              </a>
+              </Link>
             </div>
             <p className="leading-relaxed">
               Catatan: Seluruh hasil tryout dan sertifikat digital Bintang CASN merupakan sarana evaluasi belajar mandiri dan bukan penentu kelulusan resmi instansi pemerintah.

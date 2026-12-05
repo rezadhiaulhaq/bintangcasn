@@ -2,15 +2,15 @@ import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Menu, X, User as UserIcon } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import BrandLogo from './BrandLogo';
 
 const NAV_LEFT = [
   { hash: '#keunggulan', label: 'Keunggulan' },
   { hash: '#materi', label: 'Materi SKD' },
-  { hash: '#jadwal', label: 'Jadwal Batch' },
+  { hash: '#harga', label: 'Paket & Biaya' },
 ];
 
 const NAV_RIGHT = [
-  { hash: '#harga', label: 'Biaya' },
   { hash: '#faq', label: 'FAQ' },
 ];
 
@@ -23,7 +23,6 @@ export default function PublicNavbar() {
   const isAdmin = user?.roles?.some((r) => r !== 'PARTICIPANT');
 
   const resolveHashHref = (hash) => (isLanding ? hash : `/${hash}`);
-  const registerHref = isLanding ? '#form-booking' : '/register';
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm">
@@ -41,11 +40,10 @@ export default function PublicNavbar() {
           {/* Center Brand */}
           <Link
             to="/"
-            className="inline-flex items-center font-extrabold text-lg sm:text-xl tracking-tight text-[#1E2030] lg:justify-center"
+            className="inline-flex items-center lg:justify-center"
+            aria-label="Beranda Bintang CASN"
           >
-            <span>
-              Bintang<span className="text-[#2563EB]">CASN</span>
-            </span>
+            <BrandLogo size="md" />
           </Link>
 
           {/* Desktop Right Links + Account Circle */}
@@ -69,23 +67,12 @@ export default function PublicNavbar() {
               >
                 Dashboard
               </Link>
-            ) : isLanding ? (
-              <a
-                href="#form-booking"
-                aria-label="Daftar akun peserta Bintang CASN"
-                title="Daftar & Pesan Batch"
-                className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#E0F2FE] text-[#0369A1] border border-[#BAE6FD] hover:bg-[#BAE6FD] transition-colors"
-              >
-                <UserIcon className="w-4 h-4" aria-hidden="true" />
-              </a>
             ) : (
               <Link
                 to="/register"
-                aria-label="Daftar akun peserta Bintang CASN"
-                title="Daftar Akun"
-                className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#E0F2FE] text-[#0369A1] border border-[#BAE6FD] hover:bg-[#BAE6FD] transition-colors"
+                className="inline-flex items-center justify-center min-h-[40px] px-4 rounded-full bg-[#2563EB] text-white text-xs font-bold hover:bg-[#1D4ED8] transition-colors whitespace-nowrap"
               >
-                <UserIcon className="w-4 h-4" aria-hidden="true" />
+                Daftar/Masuk
               </Link>
             )}
           </div>
@@ -99,19 +86,12 @@ export default function PublicNavbar() {
               >
                 Dashboard
               </Link>
-            ) : isLanding ? (
-              <a
-                href="#form-booking"
-                className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-full bg-[#1D4ED8] text-white text-xs font-bold"
-              >
-                Daftar
-              </a>
             ) : (
               <Link
                 to="/register"
-                className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-full bg-[#1D4ED8] text-white text-xs font-bold"
+                className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-full bg-[#1D4ED8] text-white text-xs font-bold whitespace-nowrap"
               >
-                Daftar
+                Daftar/Masuk
               </Link>
             )}
             <button
@@ -150,23 +130,13 @@ export default function PublicNavbar() {
               >
                 Masuk
               </Link>
-              {isLanding ? (
-                <a
-                  href={registerHref}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex-1 inline-flex items-center justify-center min-h-[44px] rounded-full bg-[#1D4ED8] text-sm font-semibold text-white"
-                >
-                  Daftar Akun
-                </a>
-              ) : (
-                <Link
-                  to="/register"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex-1 inline-flex items-center justify-center min-h-[44px] rounded-full bg-[#1D4ED8] text-sm font-semibold text-white"
-                >
-                  Daftar Akun
-                </Link>
-              )}
+              <Link
+                to="/register"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex-1 inline-flex items-center justify-center min-h-[44px] rounded-full bg-[#1D4ED8] text-sm font-semibold text-white"
+              >
+                Daftar/Masuk
+              </Link>
             </div>
           )}
         </div>

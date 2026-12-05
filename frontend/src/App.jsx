@@ -13,6 +13,7 @@ const ParticipantProfilePage = lazy(() => import('./pages/participant/Participan
 const AdminOverviewPage = lazy(() => import('./pages/admin/AdminOverviewPage'));
 const AdminPaymentsPage = lazy(() => import('./pages/admin/AdminPaymentsPage'));
 const AdminBatchesPage = lazy(() => import('./pages/admin/AdminBatchesPage'));
+const AdminPackagesPage = lazy(() => import('./pages/admin/AdminPackagesPage'));
 const AdminQuestionsPage = lazy(() => import('./pages/admin/AdminQuestionsPage'));
 const AdminMonitoringPage = lazy(() => import('./pages/admin/AdminMonitoringPage'));
 const AdminResultsPage = lazy(() => import('./pages/admin/AdminResultsPage'));
@@ -64,6 +65,7 @@ export default function App() {
           <Route path="/admin" element={<ProtectedRoute adminOnly><AdminOverviewPage /></ProtectedRoute>} />
           <Route path="/admin/payments" element={<ProtectedRoute adminOnly><AdminPaymentsPage /></ProtectedRoute>} />
           <Route path="/admin/batches" element={<ProtectedRoute adminOnly><AdminBatchesPage /></ProtectedRoute>} />
+          <Route path="/admin/packages" element={<ProtectedRoute adminOnly><AdminPackagesPage /></ProtectedRoute>} />
           <Route path="/admin/questions" element={<ProtectedRoute adminOnly><AdminQuestionsPage /></ProtectedRoute>} />
           <Route path="/admin/monitoring" element={<ProtectedRoute adminOnly><AdminMonitoringPage /></ProtectedRoute>} />
           <Route path="/admin/results" element={<ProtectedRoute adminOnly><AdminResultsPage /></ProtectedRoute>} />
