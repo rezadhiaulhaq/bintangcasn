@@ -11,7 +11,11 @@ sudo apt-get update -y
 sudo apt-get install -y ca-certificates curl gnupg git nginx certbot python3-certbot-nginx
 
 if ! command -v docker >/dev/null 2>&1; then
-  curl -fsSL https://get.docker.com | sudo sh
+  if ! curl -4 -fsSL --retry 3 https://get.docker.com | sudo sh; then
+    echo "Fallback: install docker.io & docker-compose-v2 dari repo Ubuntu..."
+    sudo apt-get install -y docker.io docker-compose-v2
+    sudo apt-get install -y docker-buildx || true
+  fi
   sudo usermod -aG docker "$USER" || true
 fi
 
