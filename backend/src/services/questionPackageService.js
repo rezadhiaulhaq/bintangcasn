@@ -48,6 +48,30 @@ async function pickQuestionsForCategory(categoryCode, count, tx) {
   const selected = [];
   const usedIds = new Set();
 
+  // Official SKD CPNS TIU proportion: ~30% visual/figural & chart questions (11 out of 35 TIU)
+  if (categoryCode === 'TIU' && count >= 20) {
+    const visualQuota = Math.min(11, Math.max(8, Math.round(count * 0.31)));
+    const visualCandidates = await Question.findAll({
+      where: {
+        category_id: cat.id,
+        is_active: true,
+        review_status: 'APPROVED',
+        image_url: { [Op.ne]: null },
+      },
+      order: [
+        ['usage_count', 'ASC'],
+        [sequelize.literal('RAND()')],
+      ],
+      limit: visualQuota * 2,
+      transaction: tx,
+    });
+    for (const vq of visualCandidates) {
+      if (selected.length >= visualQuota) break;
+      selected.push(vq);
+      usedIds.add(vq.id);
+    }
+  }
+
   const targetEach = Math.floor(count / 3);
   for (const bucket of [easy, med, hard]) {
     for (const q of bucket) {

@@ -1,3 +1,4 @@
+const extraPngQuestions = require('./extraPngQuestions.json');
 const {
   sequelize,
   QuestionCategory,
@@ -927,8 +928,11 @@ async function seedHotsQuestions() {
       const cat = catByCode[catCode];
       if (!cat) return;
       for (const item of items) {
+        const whereClause = item.img
+          ? { category_id: cat.id, image_url: item.img }
+          : { category_id: cat.id, question_text: item.q };
         const existing = await Question.findOne({
-          where: { category_id: cat.id, question_text: item.q },
+          where: whereClause,
           transaction: tx,
         });
         if (existing) {
@@ -970,7 +974,7 @@ async function seedHotsQuestions() {
     }
 
     await insertBatch('TWK', HOTS_TWK, false);
-    await insertBatch('TIU', HOTS_TIU, false);
+    await insertBatch('TIU', [...HOTS_TIU, ...extraPngQuestions], false);
     await insertBatch('TKP', HOTS_TKP, true);
 
     await tx.commit();
