@@ -442,17 +442,6 @@ export default function ParticipantPaymentsPage() {
                             }}
                           />
                         </label>
-
-                        {qrisInfo.payment_gateway_enabled !== 'false' && (
-                          <button
-                            type="button"
-                            disabled={gatewayLoading}
-                            onClick={() => handleGatewayCheckout(p, 'GATEWAY_VA')}
-                            className="min-h-[42px] px-4 rounded-full bg-[#1E2030] text-white text-xs font-bold hover:bg-slate-800 inline-flex items-center gap-1.5"
-                          >
-                            <Zap className="w-3.5 h-3.5" /> Bayar Instan
-                          </button>
-                        )}
                       </div>
 
                       {p.status === 'PENDING' && (
