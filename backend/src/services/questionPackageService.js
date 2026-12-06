@@ -4,10 +4,49 @@ const {
   sequelize,
   ExamBatch,
   QuestionCategory,
+  QuestionSubcategory,
   Question,
   ExamPackage,
   ExamPackageQuestion,
 } = require('../models');
+
+// Official KepmenPANRB SKD CPNS subcategory proportions (TWK 30, TIU 35, TKP 45)
+const OFFICIAL_SKD_QUOTAS = {
+  TWK: {
+    baseTotal: 30,
+    slots: [
+      { sub: 'Nasionalisme', quota: 6 },
+      { sub: 'Integritas', quota: 6 },
+      { sub: 'Bela Negara', quota: 5 },
+      { sub: 'Pancasila', quota: 2 },
+      { sub: 'UUD 1945', quota: 2 },
+      { sub: 'NKRI', quota: 2 },
+      { sub: 'Bhinneka Tunggal Ika', quota: 2 },
+      { sub: 'Bahasa Indonesia', quota: 5 },
+    ],
+  },
+  TIU: {
+    baseTotal: 35,
+    slots: [
+      { sub: 'Kemampuan Verbal', quota: 5 },
+      { sub: 'Penalaran Logis', quota: 4 },
+      { sub: 'Analisis dan Pemecahan Masalah', quota: 4, minImages: 1 },
+      { sub: 'Kemampuan Numerik', quota: 12, minImages: 1 },
+      { sub: 'Kemampuan Figural', quota: 10, minImages: 10 },
+    ],
+  },
+  TKP: {
+    baseTotal: 45,
+    slots: [
+      { sub: 'Pelayanan Publik', quota: 8 },
+      { sub: 'Jejaring Kerja', quota: 8 },
+      { sub: 'Sosial Budaya', quota: 7 },
+      { sub: 'Teknologi Informasi dan Komunikasi', quota: 7 },
+      { sub: 'Profesionalisme', quota: 8 },
+      { sub: 'Anti-Radikalisme', quota: 7 },
+    ],
+  },
+};
 
 function shuffleArray(arr) {
   const copy = [...arr];
@@ -48,27 +87,73 @@ async function pickQuestionsForCategory(categoryCode, count, tx) {
   const selected = [];
   const usedIds = new Set();
 
-  // Official SKD CPNS TIU proportion: ~30% visual/figural & chart questions (11 out of 35 TIU)
-  if (categoryCode === 'TIU' && count >= 20) {
-    const visualQuota = Math.min(11, Math.max(8, Math.round(count * 0.31)));
-    const visualCandidates = await Question.findAll({
-      where: {
-        category_id: cat.id,
-        is_active: true,
-        review_status: 'APPROVED',
-        image_url: { [Op.ne]: null },
-      },
-      order: [
-        ['usage_count', 'ASC'],
-        [sequelize.literal('RAND()')],
-      ],
-      limit: visualQuota * 2,
+  const quotaSpec = OFFICIAL_SKD_QUOTAS[categoryCode];
+  if (quotaSpec && count >= 15) {
+    const scale = count / quotaSpec.baseTotal;
+    const subRows = await QuestionSubcategory.findAll({
+      where: { category_id: cat.id },
       transaction: tx,
     });
-    for (const vq of visualCandidates) {
-      if (selected.length >= visualQuota) break;
-      selected.push(vq);
-      usedIds.add(vq.id);
+    const subByName = Object.fromEntries(subRows.map((s) => [s.name.toLowerCase(), s]));
+
+    for (const slot of quotaSpec.slots) {
+      if (selected.length >= count) break;
+      const subRow = subByName[slot.sub.toLowerCase()];
+      if (!subRow) continue;
+
+      const target = Math.max(1, Math.round(slot.quota * scale));
+      const remainingBudget = count - selected.length;
+      const takeCount = Math.min(target, remainingBudget);
+      const minImgs = slot.minImages ? Math.min(takeCount, Math.max(1, Math.round(slot.minImages * scale))) : 0;
+
+      if (minImgs > 0) {
+        const imgRows = await Question.findAll({
+          where: {
+            category_id: cat.id,
+            subcategory_id: subRow.id,
+            is_active: true,
+            review_status: 'APPROVED',
+            image_url: { [Op.ne]: null },
+            ...(usedIds.size ? { id: { [Op.notIn]: Array.from(usedIds) } } : {}),
+          },
+          order: [
+            ['usage_count', 'ASC'],
+            [sequelize.literal('RAND()')],
+          ],
+          limit: minImgs,
+          transaction: tx,
+        });
+        for (const iq of imgRows) {
+          if (selected.length >= count) break;
+          selected.push(iq);
+          usedIds.add(iq.id);
+        }
+      }
+
+      const alreadyFromSlot = minImgs > 0 ? Math.min(minImgs, takeCount) : 0;
+      const needMore = Math.max(0, takeCount - alreadyFromSlot);
+      if (needMore > 0 && selected.length < count) {
+        const subRowsPicked = await Question.findAll({
+          where: {
+            category_id: cat.id,
+            subcategory_id: subRow.id,
+            is_active: true,
+            review_status: 'APPROVED',
+            ...(usedIds.size ? { id: { [Op.notIn]: Array.from(usedIds) } } : {}),
+          },
+          order: [
+            ['usage_count', 'ASC'],
+            [sequelize.literal('RAND()')],
+          ],
+          limit: needMore,
+          transaction: tx,
+        });
+        for (const sq of subRowsPicked) {
+          if (selected.length >= count) break;
+          selected.push(sq);
+          usedIds.add(sq.id);
+        }
+      }
     }
   }
 
