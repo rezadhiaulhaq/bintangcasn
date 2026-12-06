@@ -912,12 +912,12 @@ export default function CatExamPage() {
                   <button
                     type="button"
                     onClick={() => setZoomImgUrl(resolveImg(currentQ.image_url))}
-                    className="group relative inline-block rounded-2xl border border-slate-200 overflow-hidden bg-[#F4F8FF]"
+                    className="group relative block sm:inline-block w-full sm:w-auto max-w-full rounded-2xl border border-slate-200 overflow-hidden bg-[#F4F8FF]"
                   >
                     <img
                       src={resolveImg(currentQ.image_url)}
                       alt={`Gambar Soal ${currentQ.number}`}
-                      className="max-h-72 object-contain"
+                      className="w-full sm:w-auto max-w-full h-auto max-h-72 object-contain mx-auto"
                     />
                     <span className="absolute bottom-2 right-2 px-2.5 py-1 rounded-full bg-[#1E2030]/80 text-white text-[11px] font-bold flex items-center gap-1">
                       <ZoomIn className="w-3 h-3" /> Perbesar
