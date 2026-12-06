@@ -34,6 +34,7 @@ const registerSchema = registerBaseSchema.refine((d) => d.password === d.confirm
 const registerAndBuySchema = registerBaseSchema.extend({
   batch_id: z.string().min(1, 'Pilih jadwal batch tryout terlebih dahulu'),
   formation_track: z.enum(['UMUM', 'CUMLAUDE', 'DISABILITAS_PAPUA']).optional().default('UMUM'),
+  package_plan: z.enum(['REGULER', 'MODUL_SERTIFIKAT']).optional().default('REGULER'),
   voucher_code: z.string().max(40).optional().nullable(),
 }).refine((d) => d.password === d.confirm_password, {
   message: 'Konfirmasi password tidak cocok',
@@ -149,7 +150,7 @@ async function registerAndBuy(req, res) {
   const tx = await sequelize.transaction();
   let createdUser = null;
   try {
-    const { full_name, email, whatsapp, password, batch_id, formation_track, voucher_code } = req.validatedBody;
+    const { full_name, email, whatsapp, password, batch_id, formation_track, package_plan, voucher_code } = req.validatedBody;
     const devAutoVerify = env.nodeEnv !== 'production' && !env.smtp.user;
 
     const { user, verificationToken } = await createParticipantAccount({
@@ -173,6 +174,7 @@ async function registerAndBuy(req, res) {
       userId: user.id,
       batchId: batch_id,
       formationTrack: formation_track || 'UMUM',
+      packagePlan: package_plan || 'REGULER',
       voucherCode: voucher_code || null,
       io,
       ipAddress: req.ip,

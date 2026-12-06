@@ -77,6 +77,7 @@ const BatchRegistration = sequelize.define('BatchRegistration', {
     defaultValue: 'RESERVED',
   },
   formation_track: { type: DataTypes.STRING(40), allowNull: false, defaultValue: 'UMUM' },
+  package_plan: { type: DataTypes.STRING(40), allowNull: false, defaultValue: 'REGULER' },
   reserved_until: { type: DataTypes.DATE, allowNull: false },
 }, {
   tableName: 'batch_registrations',
@@ -102,6 +103,7 @@ const Payment = sequelize.define('Payment', {
   voucher_code: { type: DataTypes.STRING(40), allowNull: true },
   unique_code: { type: DataTypes.INTEGER, allowNull: false }, // 1..999
   total_amount: { type: DataTypes.INTEGER, allowNull: false },
+  package_plan: { type: DataTypes.STRING(40), allowNull: false, defaultValue: 'REGULER' },
   status: {
     type: DataTypes.ENUM('PENDING', 'WAITING_VERIFICATION', 'PAID', 'REJECTED', 'EXPIRED', 'REFUNDED'),
     defaultValue: 'PENDING',
@@ -131,7 +133,7 @@ const PaymentVerification = sequelize.define('PaymentVerification', {
   id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
   payment_id: { type: DataTypes.UUID, allowNull: false },
   admin_id: { type: DataTypes.UUID, allowNull: false },
-  decision: { type: DataTypes.ENUM('APPROVED', 'REJECTED', 'REFUNDED'), allowNull: false },
+  decision: { type: DataTypes.STRING(40), allowNull: false },
   notes: { type: DataTypes.TEXT, allowNull: true },
 }, {
   tableName: 'payment_verifications',

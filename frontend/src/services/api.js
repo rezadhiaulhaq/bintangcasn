@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { getSocket } from './socket';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
@@ -58,6 +59,7 @@ api.interceptors.response.use(
         const newRefresh = data.data.refreshToken;
         localStorage.setItem('cpns_access_token', newAccess);
         localStorage.setItem('cpns_refresh_token', newRefresh);
+        getSocket();
         processQueue(null, newAccess);
         original.headers.Authorization = `Bearer ${newAccess}`;
         return api(original);

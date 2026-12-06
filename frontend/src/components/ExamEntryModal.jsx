@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, KeyRound, Loader2, ShieldCheck } from 'lucide-react';
+import { X, KeyRound, Loader2, ShieldCheck, Mail } from 'lucide-react';
 import api from '../services/api';
 import { formatTimeShort } from '../utils/formatters';
 
@@ -7,22 +7,44 @@ export default function ExamEntryModal({ reg, onClose, onSuccess }) {
   const [participantToken, setParticipantToken] = useState('');
   const [accessCode, setAccessCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [sendingEmail, setSendingEmail] = useState(false);
+  const [emailStatus, setEmailStatus] = useState('');
   const [error, setError] = useState('');
 
   if (!reg) return null;
 
+  const handleSendTokenEmail = async () => {
+    setSendingEmail(true);
+    setEmailStatus('');
+    setError('');
+    try {
+      const res = await api.post(`/registrations/${reg.id}/send-token-email`);
+      setEmailStatus(res.data.message || 'Token & kode akses dikirim ke email Anda.');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Gagal mengirim token ke email.');
+    } finally {
+      setSendingEmail(false);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!participantToken.trim() || !accessCode.trim()) {
+    const cleanToken = participantToken.trim().toUpperCase();
+    const cleanCode = accessCode.trim().toUpperCase();
+    if (!cleanToken || !cleanCode) {
       setError('Masukkan Token Peserta dan Kode Akses Batch.');
+      return;
+    }
+    if (cleanToken === cleanCode) {
+      setError('Kode Akses Batch tidak boleh sama dengan Token Peserta.');
       return;
     }
     setSubmitting(true);
     setError('');
     try {
       const res = await api.post(`/exams/start/${reg.id}`, {
-        participant_token: participantToken.trim().toUpperCase(),
-        access_code: accessCode.trim().toUpperCase(),
+        participant_token: cleanToken,
+        access_code: cleanCode,
       });
       onSuccess(res.data.data);
     } catch (err) {
@@ -115,12 +137,26 @@ export default function ExamEntryModal({ reg, onClose, onSuccess }) {
           </div>
 
           {(reg.participant_token || reg.batch?.access_code) && (
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] text-[#525866] space-y-0.5">
-              <p className="font-semibold text-[#1E2030]">Akses Anda (terkirim juga ke email):</p>
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] text-[#525866] space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-semibold text-[#1E2030]">Akses Anda:</p>
+                <button
+                  type="button"
+                  onClick={handleSendTokenEmail}
+                  disabled={sendingEmail}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#2563EB] hover:underline disabled:opacity-60"
+                >
+                  <Mail className="w-3 h-3" />
+                  <span>{sendingEmail ? 'Mengirim...' : 'Kirim ke Email'}</span>
+                </button>
+              </div>
               <p className="font-telemetry">
                 Token Peserta: <strong className="text-[#1D4ED8]">{reg.participant_token || '-'}</strong> · Kode Akses:{' '}
                 <strong className="text-[#0F766E]">{reg.batch?.access_code || '-'}</strong>
               </p>
+              {emailStatus && (
+                <p className="text-[11px] font-semibold text-[#15803D]">{emailStatus}</p>
+              )}
             </div>
           )}
 

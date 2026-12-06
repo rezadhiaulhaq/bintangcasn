@@ -97,6 +97,17 @@ export default function ExamResultPage() {
     return true;
   });
 
+  const handlePrintSummary = () => {
+    if (filterMode !== 'ALL') {
+      setFilterMode('ALL');
+      requestAnimationFrame(() => {
+        setTimeout(() => window.print(), 60);
+      });
+    } else {
+      window.print();
+    }
+  };
+
   return (
     <DashboardLayout title="Hasil & Pembahasan Tryout" navItems={participantNav}>
       <div className="space-y-6">
@@ -114,7 +125,7 @@ export default function ExamResultPage() {
             </button>
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={handlePrintSummary}
               className="inline-flex items-center gap-2 min-h-[42px] px-5 rounded-full bg-white border border-slate-200 text-[#1E2030] text-xs font-bold hover:bg-slate-50 transition-colors"
             >
               <Printer className="w-4 h-4" /> Cetak Ringkasan
@@ -346,10 +357,10 @@ export default function ExamResultPage() {
 
         {/* Pembahasan */}
         {showExplanation && reviewQuestions.length > 0 && (
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-5 no-print">
+          <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-5 print:border-none print:p-0">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h3 className="font-extrabold text-lg text-[#1E2030]">Pembahasan Soal ({filteredQuestions.length} Soal)</h3>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-1.5 no-print">
                 {[
                   { k: 'ALL', l: 'Semua' },
                   { k: 'WRONG', l: 'Belum Maksimal' },
@@ -384,7 +395,7 @@ export default function ExamResultPage() {
                 : { label: q.category === 'TKP' ? `Poin ${q.score_awarded}` : 'Salah', cls: 'bg-[#FEE2E2] text-[#B91C1C] border-[#FECACA]' };
 
               return (
-                <div key={q.number} className="p-5 rounded-2xl border border-slate-200/90 space-y-3">
+                <div key={q.number} className="p-5 rounded-2xl border border-slate-200/90 space-y-3 print:break-inside-avoid print:border-slate-300">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-xs font-bold text-[#1D4ED8] bg-[#EFF6FF] border border-[#DBEAFE] px-3 py-1 rounded-full font-telemetry">
@@ -410,7 +421,7 @@ export default function ExamResultPage() {
                       <button
                         type="button"
                         onClick={() => setReportModal({ question_id: q.question_id, number: q.number, reason: 'KUNCI_SALAH', description: '' })}
-                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-[#FECACA] bg-[#FEE2E2] text-[#B91C1C] text-[11px] font-bold hover:bg-[#FECACA]/60 transition-colors"
+                        className="no-print inline-flex items-center gap-1 px-3 py-1 rounded-full border border-[#FECACA] bg-[#FEE2E2] text-[#B91C1C] text-[11px] font-bold hover:bg-[#FECACA]/60 transition-colors"
                       >
                         <Flag className="w-3 h-3" /> Laporkan Soal
                       </button>
@@ -477,7 +488,7 @@ export default function ExamResultPage() {
                   )}
 
                   {q.video_url && (
-                    <div className="mt-1.5">
+                    <div className="mt-1.5 no-print">
                       <a
                         href={q.video_url}
                         target="_blank"

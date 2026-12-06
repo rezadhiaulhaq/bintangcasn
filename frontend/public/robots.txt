@@ -1,0 +1,25 @@
+User-agent: *
+Allow: /
+Allow: /register
+Allow: /login
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /dashboard
+Disallow: /exam
+Disallow: /api
+Disallow: /verify-email
+Disallow: /reset-password
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+Sitemap: https://bintangcasn.com/sitemap.xml

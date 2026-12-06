@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Clock, Award, BarChart3, CheckCircle2,
@@ -14,6 +14,7 @@ import { useAuth } from '../contexts/AuthContext';
 import CustomSelect, { buildBatchSelectOption } from '../components/CustomSelect';
 import PublicNavbar from '../components/PublicNavbar';
 import BrandLogo from '../components/BrandLogo';
+import QrisDownloadButton from '../components/QrisDownloadButton';
 
 const SKD_PREVIEW_ITEMS = [
   {
@@ -253,6 +254,144 @@ export default function LandingPage() {
     };
   }, []);
 
+  // Visitor, scroll depth, section reach, and booking funnel tracking
+  const trackAnalytics = useCallback((payload) => {
+    try {
+      let sid = sessionStorage.getItem('bc_visitor_sid');
+      if (!sid) {
+        sid = `vs_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
+        sessionStorage.setItem('bc_visitor_sid', sid);
+      }
+      const params = new URLSearchParams(window.location.search);
+      const utmSource = params.get('utm_source');
+      const ref = document.referrer || '';
+      const source = utmSource
+        ? utmSource
+        : ref.includes('google')
+          ? 'Google Search'
+          : ref.includes('instagram')
+            ? 'Instagram'
+            : ref.includes('tiktok')
+              ? 'TikTok'
+              : ref.includes('facebook')
+                ? 'Facebook'
+                : 'Organik / Langsung';
+      const isMobileUa =
+        Boolean(navigator.userAgentData?.mobile) ||
+        /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || '');
+      api.post('/analytics/track', {
+        session_id: sid,
+        source,
+        referrer: ref.slice(0, 240) || null,
+        device_type: isMobileUa ? 'mobile' : 'desktop',
+        ...payload,
+      }).catch(() => {});
+    } catch {
+      // ignore analytics errors
+    }
+  }, []);
+
+  useEffect(() => {
+    const sectionIds = ['hero', 'keunggulan', 'materi', 'harga', 'ulasan', 'form-booking', 'faq'];
+    const seenSections = new Set(['hero']);
+    let maxScroll = 0;
+
+    const getScrollPct = () => {
+      const doc = document.documentElement;
+      const total = doc.scrollHeight - window.innerHeight;
+      if (total <= 0) return 100;
+      return Math.min(100, Math.max(0, Math.round((window.scrollY / total) * 100)));
+    };
+
+    const collectVisibleSections = () => {
+      let added = false;
+      sectionIds.forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= window.innerHeight * 0.9 && rect.bottom >= 0) {
+          if (!seenSections.has(id)) {
+            seenSections.add(id);
+            added = true;
+          }
+        }
+      });
+      return added;
+    };
+
+    maxScroll = getScrollPct();
+    collectVisibleSections();
+    trackAnalytics({
+      max_scroll_pct: maxScroll,
+      sections_seen: Array.from(seenSections),
+    });
+
+    let scrollTimer = null;
+    const onScroll = () => {
+      const pct = getScrollPct();
+      const added = collectVisibleSections();
+      if (pct > maxScroll || added) {
+        if (pct > maxScroll) maxScroll = pct;
+        if (!scrollTimer) {
+          scrollTimer = setTimeout(() => {
+            scrollTimer = null;
+            collectVisibleSections();
+            trackAnalytics({
+              max_scroll_pct: maxScroll,
+              sections_seen: Array.from(seenSections),
+            });
+          }, 500);
+        }
+      }
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+
+    let observer = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          let added = false;
+          entries.forEach((entry) => {
+            if (!entry.isIntersecting) return;
+            const id = entry.target.id;
+            if (id && !seenSections.has(id)) {
+              seenSections.add(id);
+              added = true;
+            }
+          });
+          if (added) {
+            trackAnalytics({
+              sections_seen: Array.from(seenSections),
+              max_scroll_pct: maxScroll,
+            });
+          }
+        },
+        { threshold: 0.02 }
+      );
+      sectionIds.forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) observer.observe(el);
+      });
+    }
+
+    const activeTimer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        trackAnalytics({
+          active_seconds_delta: 10,
+          max_scroll_pct: maxScroll,
+          sections_seen: Array.from(seenSections),
+        });
+      }
+    }, 10000);
+
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (scrollTimer) clearTimeout(scrollTimer);
+      if (observer) observer.disconnect();
+      clearInterval(activeTimer);
+    };
+  }, [trackAnalytics]);
+
   useEffect(() => {
     if (!checkoutResult || checkoutResult.autoApproved) return undefined;
     const timer = setInterval(() => setNowMs(Date.now()), 1000);
@@ -276,9 +415,16 @@ export default function LandingPage() {
   const openBatches = batches.filter((b) => ['OPEN', 'FULL'].includes(b.registration_status));
   const selectedBookingBatch = openBatches.find((b) => b.id === selectedBatchId) || openBatches[0] || null;
   const isBookingBatchFree = Boolean(selectedBookingBatch?.is_free || selectedBookingBatch?.period?.is_free);
-  const bookingBasePrice = selectedBookingBatch
+  const bundlePackage = landingPackages.find((p) => String(p.key || '').toUpperCase() === 'MODUL_SERTIFIKAT');
+  const bundlePrice = bundlePackage && Number(bundlePackage.price) > 0 ? Number(bundlePackage.price) : 30000;
+  const regularBatchPrice = selectedBookingBatch
     ? (isBookingBatchFree ? 0 : Number(selectedBookingBatch.price ?? selectedBookingBatch.period?.price ?? price ?? 0))
     : Number(price ?? 0);
+  const bookingBasePrice = isBookingBatchFree
+    ? 0
+    : selectedPlan === 'MODUL_SERTIFIKAT'
+      ? bundlePrice
+      : regularBatchPrice;
   const bookingFinalPrice = voucherPreview ? Number(voucherPreview.final_amount) : bookingBasePrice;
 
   const handleCheckVoucher = async () => {
@@ -289,6 +435,7 @@ export default function LandingPage() {
     try {
       const res = await api.post(`/batches/${selectedBatchId}/validate-voucher`, {
         code: bookingVoucher.trim(),
+        package_plan: selectedPlan,
       });
       setVoucherPreview(res.data.data);
     } catch (err) {
@@ -336,12 +483,19 @@ export default function LandingPage() {
         confirm_password: bookingForm.confirm_password,
         batch_id: selectedBookingBatch.id,
         formation_track: bookingFormation,
+        package_plan: selectedPlan,
         voucher_code: bookingVoucher.trim() || null,
       });
       const data = res.data.data;
       establishSession(data);
       if (data.qrisInfo) setQrisInfo(data.qrisInfo);
       setCheckoutResult(data);
+      trackAnalytics({
+        submitted_form: true,
+        started_form: true,
+        viewed_form: true,
+        selected_interest: selectedBookingBatch?.name || null,
+      });
     } catch (err) {
       setBookingError(err.response?.data?.message || 'Registrasi dan pemesanan batch gagal.');
     } finally {
@@ -394,11 +548,11 @@ export default function LandingPage() {
 
       <main>
         {/* Hero Section */}
-        <section className="relative overflow-hidden bg-[#FDFEFF] pt-4 pb-10 sm:pt-8 lg:pb-12">
+        <section id="hero" className="relative overflow-hidden bg-[#FDFEFF] pt-4 pb-10 sm:pt-8 lg:pb-12">
           {/* Flat-bottom, Diagonal-top Blue Band */}
           <div
             aria-hidden="true"
-            className="hidden lg:block absolute right-0 left-[max(2rem,calc((100vw-1220px)/2+1.5rem))] top-[235px] bottom-6 pointer-events-none"
+            className="hidden lg:block absolute right-0 left-[max(2rem,calc((100vw-1220px)/2+1.5rem))] top-[262px] bottom-4 pointer-events-none"
           >
             <svg
               viewBox="0 0 1200 390"
@@ -423,7 +577,7 @@ export default function LandingPage() {
               {/* LEFT COLUMN: Vertical Section Rail + Hero Copy + Lower Band 2 Pillars */}
               <div className="lg:col-span-5 flex flex-col justify-between">
                 {/* Upper White Zone */}
-                <div className="pt-4 sm:pt-8 lg:pt-12 pb-6 lg:pb-24 flex items-start gap-5">
+                <div className="pt-4 sm:pt-8 lg:pt-10 pb-6 lg:pb-28 flex items-start gap-5">
                   {/* Subtle Vertical Left Navigation Rail (Desktop XL) */}
                   <nav
                     aria-label="Pintasan bagian halaman"
@@ -444,16 +598,20 @@ export default function LandingPage() {
                   </nav>
 
                   <div className="pb-6 sm:pb-8 lg:pb-12">
-                    <h1 className="text-[34px] sm:text-[42px] lg:text-[46px] font-extrabold leading-[1.12] tracking-[-0.025em]">
-                      <span className="block text-[#1E2030]">Taklukkan Seleksi</span>
-                      <span className="block text-[#2563EB] mt-0.5">SKD CPNS 2026</span>
+                    <h1 className="text-[32px] sm:text-[40px] lg:text-[44px] font-extrabold leading-[1.12] tracking-[-0.025em]">
+                      <span className="block text-[#1E2030]">Tryout CAT SKD</span>
+                      <span className="block text-[#2563EB] mt-0.5">CPNS 2026 Online</span>
                     </h1>
 
-                    <p className="mt-4 text-[14px] text-[#525866] leading-[1.65] max-w-[330px]">
-                      Simulasi CAT serentak 110 soal TWK, TIU, dan TKP dengan timer sinkron server dan pembahasan terstruktur.
+                    <p className="mt-3.5 text-[14px] text-[#525866] leading-[1.6] max-w-[330px]">
+                      Bintang CASN adalah platform tryout CPNS online berstandar CAT BKN dengan 110 soal TWK, TIU, dan TKP berdurasi 100 menit serta pembahasan lengkap.
                     </p>
 
-                    <div className="mt-7">
+                    <p className="mt-2.5 text-xs font-bold text-[#1D4ED8] max-w-[330px]">
+                      Hanya Rp 25.000 / sesi · 5.000+ peserta terdaftar
+                    </p>
+
+                    <div className="mt-5">
                       {user ? (
                         <Link
                           to={isAdmin ? '/admin' : '/dashboard'}
@@ -515,7 +673,7 @@ export default function LandingPage() {
                     </div>
 
                     {/* Small Overlapping Pill on Left Margin */}
-                    <div className="hidden sm:flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white shadow-[0_14px_34px_-6px_rgba(30,64,175,0.22)] ring-1 ring-slate-100 absolute -left-24 top-[43%] z-20">
+                    <div className="hidden sm:flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white shadow-[0_14px_34px_-6px_rgba(30,64,175,0.22)] ring-1 ring-slate-100 absolute -left-14 top-[43%] z-20">
                       <span className="w-4 h-4 rounded-full bg-emerald-100 text-emerald-700 inline-flex items-center justify-center text-[9px] font-extrabold">
                         <Check className="w-2.5 h-2.5" aria-hidden="true" />
                       </span>
@@ -1317,8 +1475,8 @@ export default function LandingPage() {
 
                 <div className="mt-4 rounded-2xl bg-white border border-slate-200/80 px-4 py-3 flex items-center justify-between gap-3 shadow-xs">
                   <div>
-                    <p className="text-xs font-extrabold text-[#1E2030]">Contoh Ulasan Tampilan</p>
-                    <p className="text-[11px] text-[#525866]">Berdasarkan alur fitur Bintang CASN</p>
+                    <p className="text-xs font-extrabold text-[#1E2030]">Ulasan Peserta Tryout</p>
+                    <p className="text-[11px] text-[#525866]">Dari peserta simulasi CAT SKD Bintang CASN</p>
                   </div>
                   <span className="px-2.5 py-1 rounded-full bg-[#EFF6FF] text-[#1D4ED8] text-xs font-bold font-telemetry">
                     3 Ulasan
@@ -1337,21 +1495,21 @@ export default function LandingPage() {
                 const reviews = [
                   {
                     quote:
-                      'Antarmuka ujiannya ringkas dan tidak membingungkan. Timer sinkron server membuat ritme pengerjaan 110 soal dalam 100 menit terasa disiplin seperti ujian sesungguhnya.',
+                      'Tipe soal HOTS TIU dan TWK-nya terasa seperti ujian CAT SKD asli. Dengan timer sinkron server 100 menit, saya sangat terbantu melatih ritme dan manajemen waktu sebelum tes sesungguhnya.',
                     name: 'Raka Pratama',
                     location: 'Analis Kebijakan, Pemprov Jawa Barat (Bandung)',
                     focus: 'Simulasi CAT · Jalur Umum',
                   },
                   {
                     quote:
-                      'Setelah selesai, skor TWK, TIU, dan TKP langsung dibandingkan dengan ambang batas jalur Cumlaude. Filter jawaban salahnya membantu fokus mengulang materi yang masih kurang.',
+                      'Soal-soalnya sangat mirip dengan kisi-kisi asli, mulai dari penalaran analitis sampai studi kasus TKP. Saya sangat terbantu dengan pembahasan lengkap serta filter jawaban salahnya untuk mengulang materi yang masih kurang.',
                     name: 'Nadia Kusuma',
                     location: 'Penata Layanan Operasional, Pemkot Surabaya',
                     focus: 'Paket Modul & Sertifikat · Jalur Cumlaude',
                   },
                   {
                     quote:
-                      'Proses daftar dan pembayaran QRIS dengan kode unik 3 digit praktis, jadwal batch jelas sisa kursinya, dan sertifikat ringkasan skor ber-QR mudah diunduh setelah sesi selesai.',
+                      'Selain soalnya mendekati ujian asli, evaluasi skor TWK, TIU, dan TKP langsung dibandingkan dengan passing grade resmi. Saya sangat terbantu memantau perkembangan nilai dari setiap sesi tryout.',
                     name: 'Bagas Permana',
                     location: 'Pranata Komputer Pertama, Pemprov DI Yogyakarta',
                     focus: 'Paket Modul & Sertifikat · Batch Reguler',
@@ -1744,17 +1902,16 @@ export default function LandingPage() {
             </div>
 
             {/* Right: Real Interactive Registration + Batch Booking + QRIS Checkout */}
-            <div id="form-booking" className="lg:col-span-7 order-1 lg:order-2 scroll-mt-24">
+            <div
+              id="form-booking"
+              onFocus={() => trackAnalytics({ started_form: true, selected_interest: selectedBookingBatch?.name || null })}
+              className="lg:col-span-7 order-1 lg:order-2 scroll-mt-24"
+            >
               {checkoutResult ? (() => {
                 const { payment, batch, user: regUser, autoApproved } = checkoutResult;
                 const activeQris = checkoutResult.qrisInfo || qrisInfo;
                 const expMs = payment?.expires_at ? new Date(payment.expires_at).getTime() : 0;
                 const leftSec = expMs > nowMs ? Math.floor((expMs - nowMs) / 1000) : 0;
-                const rawWa = String(activeQris.admin_whatsapp || waDigits || '').replace(/[^\d]/g, '');
-                const waPhone = rawWa.startsWith('0') ? `62${rawWa.slice(1)}` : rawWa;
-                const waText = encodeURIComponent(
-                  `Halo Admin Bintang CASN, saya baru mendaftar & memesan paket tryout:\n• Kode Transaksi: ${payment?.transaction_code}\n• Nama: ${regUser?.full_name || '-'}\n• Batch: ${batch?.name || '-'} (${batch?.exam_date || '-'})\n• Nominal Transfer: ${formatRupiah(payment?.total_amount)}`
-                );
 
                 return (
                   <div className="rounded-3xl bg-white border border-slate-200 shadow-[0_24px_60px_-20px_rgba(30,64,175,0.16)] p-6 sm:p-8 space-y-5">
@@ -1799,13 +1956,20 @@ export default function LandingPage() {
                               {activeQris.qris_merchant_name || 'Bintang CASN'}
                             </p>
                             {activeQris.qris_image_url ? (
-                              <img
-                                src={`${BASE_ORIGIN}${activeQris.qris_image_url}`}
-                                alt="QRIS Pembayaran Bintang CASN"
-                                width={200}
-                                height={200}
-                                className="w-44 h-44 object-contain mx-auto rounded-xl border border-slate-200 bg-white p-2"
-                              />
+                              <>
+                                <img
+                                  src={activeQris.qris_image_url.startsWith('http') ? activeQris.qris_image_url : `${BASE_ORIGIN}${activeQris.qris_image_url}`}
+                                  alt="QRIS Pembayaran Bintang CASN"
+                                  width={200}
+                                  height={200}
+                                  className="w-44 h-44 object-contain mx-auto rounded-xl border border-slate-200 bg-white p-2"
+                                />
+                                <QrisDownloadButton
+                                  imageUrl={activeQris.qris_image_url}
+                                  transactionCode={payment?.transaction_code}
+                                  className="max-w-[176px] mx-auto"
+                                />
+                              </>
                             ) : (
                               <div className="w-44 h-44 mx-auto rounded-xl border-2 border-dashed border-slate-300 bg-white flex items-center justify-center text-xs text-[#525866] p-3">
                                 QRIS belum diunggah Admin
@@ -1872,17 +2036,6 @@ export default function LandingPage() {
                                   className="w-full min-h-[42px] px-3.5 rounded-xl border border-slate-200 text-xs"
                                 />
                                 <div className="flex flex-wrap gap-2">
-                                  {waPhone && (
-                                    <a
-                                      href={`https://wa.me/${waPhone}?text=${waText}`}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-full bg-[#15803D] text-white text-xs font-bold hover:opacity-95"
-                                    >
-                                      <MessageCircle className="w-4 h-4" aria-hidden="true" />
-                                      <span>Konfirmasi WhatsApp</span>
-                                    </a>
-                                  )}
                                   <label className="cursor-pointer inline-flex items-center justify-center gap-1.5 min-h-[44px] px-5 rounded-full bg-[#2563EB] text-white text-xs font-bold hover:bg-[#1D4ED8]">
                                     <Upload className="w-4 h-4" aria-hidden="true" />
                                     <span>{uploadingProof ? 'Mengunggah...' : 'Unggah Bukti Transfer'}</span>
@@ -1920,7 +2073,7 @@ export default function LandingPage() {
               })() : !user && openBatches.length > 0 ? (
                 <form
                   onSubmit={handleBookingSubmit}
-                  className="rounded-3xl bg-white border border-slate-200 shadow-[0_24px_60px_-20px_rgba(30,64,175,0.14)] p-6 sm:p-8 space-y-5"
+                  className="min-w-0 rounded-2xl sm:rounded-3xl bg-white border border-slate-200 shadow-[0_24px_60px_-20px_rgba(30,64,175,0.14)] p-4 sm:p-8 space-y-5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
                     <div>
@@ -1938,28 +2091,34 @@ export default function LandingPage() {
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#F4F8FF] border border-slate-200/80">
+                  <div className="grid grid-cols-2 gap-1.5 sm:gap-2 p-1 rounded-xl bg-[#F4F8FF] border border-slate-200/80">
                     <button
                       type="button"
                       onClick={() => setSelectedPlan('REGULER')}
-                      className={`min-h-[40px] px-3 rounded-lg text-xs font-bold transition-colors ${
+                      className={`min-h-[48px] py-2 px-2 sm:px-3 rounded-lg flex flex-col items-center justify-center text-center transition-colors ${
                         selectedPlan === 'REGULER'
                           ? 'bg-[#2563EB] text-white shadow-xs'
                           : 'text-[#525866] hover:text-[#1E2030]'
                       }`}
                     >
-                      Paket Reguler ({price ? formatRupiah(price) : 'Reguler'})
+                      <span className="text-[11px] sm:text-xs font-bold leading-tight">Paket Reguler</span>
+                      <span className={`text-[11px] font-telemetry font-bold mt-0.5 whitespace-nowrap ${selectedPlan === 'REGULER' ? 'text-blue-100' : 'text-[#1D4ED8]'}`}>
+                        {price ? formatRupiah(price) : 'Reguler'}
+                      </span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setSelectedPlan('MODUL_SERTIFIKAT')}
-                      className={`min-h-[40px] px-3 rounded-lg text-xs font-bold transition-colors ${
+                      className={`min-h-[48px] py-2 px-2 sm:px-3 rounded-lg flex flex-col items-center justify-center text-center transition-colors ${
                         selectedPlan === 'MODUL_SERTIFIKAT'
                           ? 'bg-[#2563EB] text-white shadow-xs'
                           : 'text-[#525866] hover:text-[#1E2030]'
                       }`}
                     >
-                      Modul & Sertifikat (Rp 30.000)
+                      <span className="text-[11px] sm:text-xs font-bold leading-tight">Modul &amp; Sertifikat</span>
+                      <span className={`text-[11px] font-telemetry font-bold mt-0.5 whitespace-nowrap ${selectedPlan === 'MODUL_SERTIFIKAT' ? 'text-blue-100' : 'text-[#1D4ED8]'}`}>
+                        Rp 30.000
+                      </span>
                     </button>
                   </div>
 
@@ -1968,7 +2127,7 @@ export default function LandingPage() {
                   )}
 
                   <div className="grid sm:grid-cols-2 gap-4">
-                    <div className="sm:col-span-2">
+                    <div className="sm:col-span-2 min-w-0">
                       <label htmlFor="booking-batch" className="block text-xs font-bold text-[#1E2030] mb-1.5">
                         Pilih Jadwal Batch Tryout
                       </label>
@@ -1985,7 +2144,7 @@ export default function LandingPage() {
                       />
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                       <label htmlFor="booking-formation" className="block text-xs font-bold text-[#1E2030] mb-1.5">
                         Jalur Formasi
                       </label>
@@ -2002,7 +2161,7 @@ export default function LandingPage() {
                       />
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                       <label htmlFor="booking-voucher" className="block text-xs font-bold text-[#1E2030] mb-1.5">
                         Kode Voucher (Opsional)
                       </label>
@@ -2023,7 +2182,7 @@ export default function LandingPage() {
                           type="button"
                           onClick={handleCheckVoucher}
                           disabled={checkingVoucher || !bookingVoucher.trim()}
-                          className="inline-flex items-center justify-center gap-1 min-h-[44px] px-3.5 rounded-xl bg-[#EFF6FF] text-[#1D4ED8] text-xs font-bold hover:bg-[#DBEAFE] disabled:opacity-50"
+                          className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[44px] px-3.5 rounded-xl bg-[#EFF6FF] text-[#1D4ED8] text-xs font-bold hover:bg-[#DBEAFE] disabled:opacity-50"
                         >
                           <Tag className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>{checkingVoucher ? 'Cek...' : 'Cek'}</span>

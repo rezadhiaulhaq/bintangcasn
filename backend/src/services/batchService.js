@@ -14,6 +14,12 @@ const env = require('../config/env');
 const { logAudit } = require('../utils/auditLogger');
 const { createNotification } = require('./notificationService');
 const { sendWhatsApp } = require('./whatsappService');
+const { sendPaymentConfirmedEmail } = require('../utils/mailer');
+const {
+  getBundleModuleConfig,
+  getLandingPackagesConfig,
+  normalizePackagePlan,
+} = require('../utils/bundleModuleConfig');
 
 async function evaluateVoucher(code, baseAmount, tx = null, lock = false) {
   const cleanCode = (code || '').trim().toUpperCase();
@@ -224,16 +230,34 @@ async function findSuggestedBatch(currentBatch) {
   });
 }
 
+async function resolvePlanBaseAmount(batch, period, packagePlan, defaultPrice) {
+  const isFreeBatch = Boolean(batch.is_free || period?.is_free);
+  if (isFreeBatch) return 0;
+
+  const cleanPlan = normalizePackagePlan(packagePlan);
+  const batchBase = batch.price ?? period?.price ?? defaultPrice;
+  if (cleanPlan !== 'MODUL_SERTIFIKAT') {
+    return batchBase;
+  }
+
+  const packages = await getLandingPackagesConfig();
+  const bundlePkg = packages.find((p) => String(p.key || '').toUpperCase() === 'MODUL_SERTIFIKAT');
+  const bundlePrice = bundlePkg && Number(bundlePkg.price) > 0 ? Number(bundlePkg.price) : Math.max(batchBase, 30000);
+  return bundlePrice;
+}
+
 async function registerForBatch({
   userId,
   batchId,
   formationTrack = 'UMUM',
+  packagePlan = 'REGULER',
   voucherCode = null,
   io = null,
   ipAddress = null,
 }) {
   const allowedTracks = ['UMUM', 'CUMLAUDE', 'DISABILITAS_PAPUA'];
   const cleanTrack = allowedTracks.includes(formationTrack) ? formationTrack : 'UMUM';
+  const cleanPlan = normalizePackagePlan(packagePlan);
 
   // Pre-fetch settings outside the row lock to minimize lock hold duration
   const expiryMinutes = parseInt(await getSettingValue('reservation_expiry_minutes', String(env.reservationExpiryMinutes)), 10) || 30;
@@ -305,7 +329,7 @@ async function registerForBatch({
 
     const period = await ExamPeriod.findByPk(batch.period_id, { transaction: tx });
     const isFreeBatch = Boolean(batch.is_free || period?.is_free);
-    const baseAmount = isFreeBatch ? 0 : (batch.price ?? period?.price ?? defaultPrice);
+    const baseAmount = await resolvePlanBaseAmount(batch, period, cleanPlan, defaultPrice);
 
     let voucherResult = null;
     if (!isFreeBatch && voucherCode && voucherCode.trim()) {
@@ -332,6 +356,7 @@ async function registerForBatch({
         participant_token: participantToken,
         status: isAutoApproved ? 'APPROVED' : 'RESERVED',
         formation_track: cleanTrack,
+        package_plan: cleanPlan,
         reserved_until: reservedUntil,
       },
       { transaction: tx }
@@ -356,6 +381,7 @@ async function registerForBatch({
         voucher_code: voucherResult?.voucher?.code || null,
         unique_code: uniqueCode,
         total_amount: totalAmount,
+        package_plan: cleanPlan,
         status: isAutoApproved ? 'PAID' : 'PENDING',
         paid_at: isAutoApproved ? new Date() : null,
         expires_at: reservedUntil,
@@ -377,7 +403,14 @@ async function registerForBatch({
       action: 'BATCH_REGISTER',
       entityType: 'BatchRegistration',
       entityId: registration.id,
-      details: { batchId, transactionCode: txCode, totalAmount, formationTrack: cleanTrack, voucherCode: voucherResult?.voucher?.code || null },
+      details: {
+        batchId,
+        transactionCode: txCode,
+        totalAmount,
+        formationTrack: cleanTrack,
+        packagePlan: cleanPlan,
+        voucherCode: voucherResult?.voucher?.code || null,
+      },
       ipAddress,
     }).catch(() => {});
 
@@ -392,13 +425,21 @@ async function registerForBatch({
       }).catch(() => {});
     }
 
-    User.findByPk(userId, { attributes: ['full_name', 'whatsapp'] })
-      .then((u) => {
-        if (!u?.whatsapp) return;
-        const msg = isAutoApproved
-          ? `Halo ${u.full_name}, pendaftaran ${batch.name} (${batch.exam_date}) sudah AKTIF. Anda bisa langsung masuk ruang ujian sesuai jadwal.`
-          : `Halo ${u.full_name}, slot ${batch.name} (${batch.exam_date}) berhasil direservasi. Total transfer: Rp ${totalAmount.toLocaleString('id-ID')} (${txCode}).`;
-        return sendWhatsApp({ to: u.whatsapp, message: msg });
+    User.findByPk(userId, { attributes: ['id', 'full_name', 'email', 'whatsapp'] })
+      .then(async (u) => {
+        if (!u) return;
+        if (isAutoApproved && u.email) {
+          const moduleAccess = cleanPlan === 'MODUL_SERTIFIKAT' ? await getBundleModuleConfig() : null;
+          sendPaymentConfirmedEmail(u, payment, batch, registration, moduleAccess).catch((e) =>
+            console.error('Auto-approved invoice email error:', e.message)
+          );
+        }
+        if (u.whatsapp) {
+          const msg = isAutoApproved
+            ? `Halo ${u.full_name}, pendaftaran ${batch.name} (${batch.exam_date}) sudah AKTIF. Anda bisa langsung masuk ruang ujian sesuai jadwal.`
+            : `Halo ${u.full_name}, slot ${batch.name} (${batch.exam_date}) berhasil direservasi. Total transfer: Rp ${totalAmount.toLocaleString('id-ID')} (${txCode}).`;
+          await sendWhatsApp({ to: u.whatsapp, message: msg });
+        }
       })
       .catch(() => {});
 
@@ -408,6 +449,12 @@ async function registerForBatch({
         registered_count: newCount,
         max_participants: batch.max_participants,
         registration_status: newStatus,
+      });
+      io.to('admin').emit('payment:created', {
+        paymentId: payment.id,
+        transaction_code: payment.transaction_code,
+        total_amount: payment.total_amount,
+        status: payment.status,
       });
     }
 
@@ -423,6 +470,7 @@ async function registerForBatch({
 module.exports = {
   releaseExpiredReservations,
   registerForBatch,
+  resolvePlanBaseAmount,
   findSuggestedBatch,
   evaluateVoucher,
 };

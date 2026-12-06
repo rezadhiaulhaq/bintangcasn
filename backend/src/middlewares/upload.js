@@ -52,4 +52,18 @@ const uploadExcel = multer({
   },
 });
 
-module.exports = { uploadImage, uploadProof, uploadExcel };
+const BLOCKED_MAIL_EXT = new Set(['.exe', '.bat', '.cmd', '.sh', '.ps1', '.msi', '.vbs', '.js']);
+
+const uploadMailAttachments = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024, files: 5 },
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (BLOCKED_MAIL_EXT.has(ext)) {
+      return cb(new Error('Jenis file lampiran tidak diizinkan demi keamanan.'));
+    }
+    cb(null, true);
+  },
+});
+
+module.exports = { uploadImage, uploadProof, uploadExcel, uploadMailAttachments };

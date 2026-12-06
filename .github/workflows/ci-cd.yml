@@ -1,0 +1,66 @@
+name: CI/CD Deploy to VPS (Docker)
+
+on:
+  push:
+    branches:
+      - production
+  pull_request:
+    branches:
+      - production
+  workflow_dispatch:
+
+jobs:
+  ci:
+    name: Build & Sanity Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install & Check Backend
+        working-directory: backend
+        run: |
+          npm ci
+          node -e "require('./src/app'); console.log('BACKEND OK');"
+
+      - name: Install & Build Frontend
+        working-directory: frontend
+        env:
+          VITE_API_URL: /api
+          VITE_SOCKET_URL: ""
+        run: |
+          npm ci
+          npm run build
+
+  deploy:
+    name: Deploy Docker Compose to VPS
+    needs: ci
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy via SSH to VPS
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          script: |
+            set -e
+            APP_DIR="${{ secrets.VPS_APP_DIR }}"
+            if [ -z "$APP_DIR" ]; then
+              APP_DIR="/opt/bintangcasn"
+            fi
+            cd "$APP_DIR"
+            git fetch origin "${{ github.ref_name }}"
+            git reset --hard "origin/${{ github.ref_name }}"
+            sed -i 's/\r$//' deploy/vps-docker-deploy.sh
+            chmod +x deploy/vps-docker-deploy.sh
+            DEPLOY_BRANCH="${{ github.ref_name }}" bash deploy/vps-docker-deploy.sh "$APP_DIR"

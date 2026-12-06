@@ -248,7 +248,7 @@ function buildExpandedQuestions() {
       category: 'TWK',
       subcategory: base.sub,
       difficulty: i % 3 === 0 ? 'EASY' : i % 3 === 1 ? 'MEDIUM' : 'HARD',
-      question_text: variant === 1 ? base.q : `[Seri ${variant}] ${base.q}`,
+      question_text: base.q,
       options: base.opts.map((txt, idx) => ({
         label: ['A', 'B', 'C', 'D', 'E'][idx],
         text: txt,
@@ -269,7 +269,7 @@ function buildExpandedQuestions() {
       category: 'TIU',
       subcategory: base.sub,
       difficulty: i % 3 === 0 ? 'EASY' : i % 3 === 1 ? 'MEDIUM' : 'HARD',
-      question_text: variant === 1 ? base.q : `[Seri ${variant}] ${base.q}`,
+      question_text: base.q,
       options: base.opts.map((txt, idx) => ({
         label: ['A', 'B', 'C', 'D', 'E'][idx],
         text: txt,
@@ -290,7 +290,7 @@ function buildExpandedQuestions() {
       category: 'TKP',
       subcategory: base.sub,
       difficulty: i % 3 === 0 ? 'EASY' : i % 3 === 1 ? 'MEDIUM' : 'HARD',
-      question_text: variant === 1 ? base.q : `[Studi Kasus ${variant}] ${base.q}`,
+      question_text: base.q,
       options: base.opts.map((txt, idx) => ({
         label: ['A', 'B', 'C', 'D', 'E'][idx],
         text: txt,

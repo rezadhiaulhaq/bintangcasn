@@ -4,6 +4,8 @@ const { releaseExpiredReservations } = require('../services/batchService');
 const { finalizeAndScoreAttempt } = require('../services/scoringService');
 const { createNotificationsBulk } = require('../services/notificationService');
 const { sendWhatsApp } = require('../services/whatsappService');
+const { sendExamTokenEmail } = require('../utils/mailer');
+const { checkNewInboxMail } = require('../services/mailService');
 
 function getBatchTimes(batch) {
   const startDt = new Date(`${batch.exam_date}T${batch.start_time}+07:00`);
@@ -15,6 +17,7 @@ function getBatchTimes(batch) {
 
 function startBackgroundJobs(io) {
   let isRunning = false;
+  let lastMailPollAt = 0;
 
   const interval = setInterval(async () => {
     if (isRunning) return;
@@ -68,8 +71,8 @@ function startBackgroundJobs(io) {
           await batch.update({ reminder_sent: true });
           const approvedRegs = await BatchRegistration.findAll({
             where: { batch_id: batch.id, status: 'APPROVED' },
-            attributes: ['user_id'],
-            include: [{ model: User, as: 'user', attributes: ['full_name', 'whatsapp'] }],
+            attributes: ['user_id', 'registration_code', 'participant_token'],
+            include: [{ model: User, as: 'user', attributes: ['full_name', 'email', 'whatsapp'] }],
           });
           if (approvedRegs.length > 0) {
             const minsLeft = Math.max(1, Math.ceil((startDt.getTime() - now.getTime()) / 60000));
@@ -84,10 +87,13 @@ function startBackgroundJobs(io) {
               { io }
             );
             approvedRegs.forEach((r) => {
+              if (r.user?.email) {
+                sendExamTokenEmail(r.user, batch, r).catch(() => {});
+              }
               if (r.user?.whatsapp) {
                 sendWhatsApp({
                   to: r.user.whatsapp,
-                  message: `Pengingat Tryout CASN: Halo ${r.user.full_name}, ${batch.name} dimulai dalam ${minsLeft} menit (${batch.start_time.slice(0, 5)} WIB).`,
+                  message: `Pengingat Tryout CASN: Halo ${r.user.full_name}, ${batch.name} dimulai dalam ${minsLeft} menit (${batch.start_time.slice(0, 5)} WIB). Token Peserta: ${r.participant_token || '-'} | Kode Akses: ${batch.access_code || '-'}.`,
                 }).catch(() => {});
               }
             });
@@ -127,6 +133,11 @@ function startBackgroundJobs(io) {
         if (io) {
           io.to(`user:${attempt.user_id}`).emit('exam:auto_submitted', { attemptId: attempt.id });
         }
+      }
+
+      if (io && Date.now() - lastMailPollAt >= 60 * 1000) {
+        lastMailPollAt = Date.now();
+        checkNewInboxMail(io).catch(() => {});
       }
     } catch (err) {
       console.error('Background job error:', err.message);
