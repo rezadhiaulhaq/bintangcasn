@@ -231,6 +231,18 @@ async function migrate() {
       );
     }
 
+    const [svgCleaned] = await sequelize.query(
+      "SELECT version FROM schema_migrations WHERE version = '010_cleanup_legacy_svg_urls' LIMIT 1"
+    );
+    if (!svgCleaned || svgCleaned.length === 0) {
+      await sequelize.query(
+        "UPDATE questions SET image_url = REPLACE(image_url, '.svg', '.png') WHERE image_url LIKE '/api/question-assets/%.svg'"
+      );
+      await sequelize.query(
+        "INSERT IGNORE INTO schema_migrations (version) VALUES ('010_cleanup_legacy_svg_urls')"
+      );
+    }
+
     console.log('Migration completed successfully (all tables, CASN categories, and version ledger verified).');
     process.exit(0);
   } catch (err) {
