@@ -40,10 +40,14 @@ export default function AdminUsersPage({ group = 'PARTICIPANT' }) {
       if (userModal.mode === 'create') {
         await api.post('/admin/users', userModal);
       } else {
-        await api.put(`/admin/users/${userModal.id}`, {
+        const payload = {
           role_name: userModal.role_name,
           is_active: userModal.is_active,
-        });
+        };
+        if (userModal.new_password && userModal.new_password.trim()) {
+          payload.new_password = userModal.new_password.trim();
+        }
+        await api.put(`/admin/users/${userModal.id}`, payload);
       }
       setUserModal(null);
       load();
@@ -107,9 +111,9 @@ export default function AdminUsersPage({ group = 'PARTICIPANT' }) {
                   <td className="p-4"><Badge variant={u.is_active ? 'green' : 'red'}>{u.is_active ? 'Aktif' : 'Nonaktif'}</Badge></td>
                   <td className="p-4 flex gap-1.5">
                     <button
-                      onClick={() => setUserModal({ mode: 'edit', id: u.id, full_name: u.full_name, role_name: u.roles?.[0]?.name || 'PARTICIPANT', is_active: u.is_active })}
+                      onClick={() => setUserModal({ mode: 'edit', id: u.id, full_name: u.full_name, role_name: u.roles?.[0]?.name || 'PARTICIPANT', is_active: u.is_active, new_password: '' })}
                       className="p-1.5 rounded bg-slate-100 text-slate-700"
-                      title="Edit Role/Status"
+                      title="Edit Role/Status/Password"
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
@@ -146,9 +150,21 @@ export default function AdminUsersPage({ group = 'PARTICIPANT' }) {
                 </select>
               </div>
               {userModal.mode === 'edit' && (
-                <label className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" checked={userModal.is_active} onChange={(e) => setUserModal({ ...userModal, is_active: e.target.checked })} /> Akun Aktif
-                </label>
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-xs text-slate-500 mb-1">Password Baru (Opsional, minimal 8 karakter)</label>
+                    <input
+                      type="password"
+                      placeholder="Kosongkan jika tidak ganti password"
+                      value={userModal.new_password || ''}
+                      onChange={(e) => setUserModal({ ...userModal, new_password: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={userModal.is_active} onChange={(e) => setUserModal({ ...userModal, is_active: e.target.checked })} /> Akun Aktif
+                  </label>
+                </div>
               )}
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setUserModal(null)} className="px-4 py-2 rounded-lg border text-sm">Batal</button>

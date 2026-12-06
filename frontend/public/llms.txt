@@ -1,0 +1,30 @@
+# Bintang CASN
+
+> Platform simulasi Tryout CAT SKD CPNS 2026-2027 online dengan 110 soal (TWK, TIU, TKP) berstandar kisi-kisi BKN, timer sinkron server, pembahasan terstruktur, dan pemeringkatan nasional.
+
+Website: https://bintangcasn.com/
+Pendaftaran & Checkout: https://bintangcasn.com/register
+Kontak Dukungan: support@bintangcasn.com
+
+Catatan: Bintang CASN adalah platform latihan mandiri dan simulasi CAT independen (bukan portal resmi BKN maupun instansi pemerintah).
+
+## Ringkasan Format Ujian CAT SKD
+- Total Soal: 110 soal dalam durasi 100 menit
+- TWK (Tes Wawasan Kebangsaan): 30 soal, nilai benar +5, salah/kosong 0 (ambang batas Jalur Umum: 65)
+- TIU (Tes Intelegensia Umum): 35 soal, nilai benar +5, salah/kosong 0 (ambang batas Jalur Umum: 80)
+- TKP (Tes Karakteristik Pribadi): 45 soal, bobot poin 1 sampai 5 per opsi (ambang batas Jalur Umum: 166)
+- Jalur Formasi yang didukung:
+  - Jalur Umum: TWK 65, TIU 80, TKP 166, Total 311
+  - Cumlaude / Diaspora: TIU 85, Total 311
+  - Disabilitas / Putra-Putri Papua: TIU 60, Total 286
+
+## Paket & Biaya
+- Paket Reguler (mulai Rp 25.000 per sesi): Akses Tryout CAT Batch Serentak 110 soal, pembahasan lengkap, analitik per subtes, dan ranking batch.
+- Bundle Modul & Sertifikat (Rp 30.000): Semua manfaat Paket Reguler ditambah akses modul materi PDF/Google Drive dan sertifikat PDF ringkasan skor berverifikasi QR.
+
+## Fitur Utama
+- Simulasi CAT serentak dengan timer terpusat di server dan pengawasan anti-kecurangan.
+- Latihan Drilling Mandiri per topik (TWK, TIU, TKP) yang dapat diakses kapan saja oleh peserta terdaftar.
+- Pembahasan soal, statistik waktu pengerjaan, dan evaluasi jawaban salah.
+- Pembayaran praktis via QRIS statis beserta unggah bukti transfer di dashboard peserta.
+- Mendukung pengerjaan lewat komputer/laptop maupun smartphone.

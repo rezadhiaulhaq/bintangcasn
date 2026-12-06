@@ -5,7 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import {
   ShieldCheck, MailCheck, AlertCircle, Loader2, Calendar, Clock,
-  Tag, Copy, Check, MessageCircle, Upload, QrCode, ArrowRight, CheckCircle2, RefreshCw
+  Tag, Copy, Check, Upload, QrCode, ArrowRight, CheckCircle2, RefreshCw
 } from 'lucide-react';
 import api, { BASE_ORIGIN } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
@@ -13,6 +13,7 @@ import { formatRupiah, formatTimeShort, formatSeconds } from '../utils/formatter
 import CustomSelect, { buildBatchSelectOption } from '../components/CustomSelect';
 import PublicNavbar from '../components/PublicNavbar';
 import BrandLogo from '../components/BrandLogo';
+import QrisDownloadButton from '../components/QrisDownloadButton';
 
 const loginSchema = z.object({
   email: z.string().email('Email tidak valid'),
@@ -115,9 +116,10 @@ export function LoginPage() {
 
 export function RegisterPage() {
   const [params] = useSearchParams();
+  const navigate = useNavigate();
   const initialBatchId = params.get('batch') || '';
   const initialPlan = params.get('plan') === 'MODUL_SERTIFIKAT' ? 'MODUL_SERTIFIKAT' : 'REGULER';
-  const { establishSession } = useAuth();
+  const { establishSession, refreshParticipantAccess } = useAuth();
   const [error, setError] = useState('');
   const [selectedPlan, setSelectedPlan] = useState(initialPlan); // 'REGULER' | 'MODUL_SERTIFIKAT'
   const [batches, setBatches] = useState([]);
@@ -135,6 +137,31 @@ export function RegisterPage() {
   const [uploadingProof, setUploadingProof] = useState(false);
   const [proofUploaded, setProofUploaded] = useState(false);
   const [payerNotes, setPayerNotes] = useState('');
+  const startedFormTrackedRef = React.useRef(false);
+
+  const trackRegisterEvent = (payload) => {
+    try {
+      let sid = sessionStorage.getItem('bc_visitor_sid');
+      if (!sid) {
+        sid = `vs_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
+        sessionStorage.setItem('bc_visitor_sid', sid);
+      }
+      const isMobileUa =
+        Boolean(navigator.userAgentData?.mobile) ||
+        /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || '');
+      api.post('/analytics/track', {
+        session_id: sid,
+        device_type: isMobileUa ? 'mobile' : 'desktop',
+        ...payload,
+      }).catch(() => {});
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    trackRegisterEvent({ viewed_form: true });
+  }, []);
 
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(registerSchema),
@@ -191,6 +218,7 @@ export function RegisterPage() {
     try {
       const res = await api.post(`/batches/${selectedBatchId}/validate-voucher`, {
         code: voucherCode.trim(),
+        package_plan: selectedPlan,
       });
       setVoucherPreview(res.data.data);
     } catch (err) {
@@ -220,6 +248,8 @@ export function RegisterPage() {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
       setProofUploaded(true);
+      await refreshParticipantAccess();
+      navigate('/dashboard', { replace: true });
     } catch (err) {
       setError(err.response?.data?.message || 'Gagal mengunggah bukti pembayaran.');
     } finally {
@@ -238,12 +268,20 @@ export function RegisterPage() {
         ...values,
         batch_id: selectedBatchId,
         formation_track: formationTrack,
+        package_plan: selectedPlan,
         voucher_code: voucherCode.trim() || null,
       });
       const data = res.data.data;
       establishSession(data);
       if (data.qrisInfo) setQrisInfo(data.qrisInfo);
       setCheckoutResult(data);
+      const chosenBatch = batches.find((b) => b.id === selectedBatchId);
+      trackRegisterEvent({
+        viewed_form: true,
+        started_form: true,
+        submitted_form: true,
+        selected_interest: chosenBatch?.name || null,
+      });
     } catch (err) {
       setError(err.response?.data?.message || 'Registrasi dan pemesanan paket gagal.');
     }
@@ -254,17 +292,12 @@ export function RegisterPage() {
     const activeQris = checkoutResult.qrisInfo || qrisInfo;
     const expMs = payment?.expires_at ? new Date(payment.expires_at).getTime() : 0;
     const leftSec = expMs > nowMs ? Math.floor((expMs - nowMs) / 1000) : 0;
-    const rawWa = String(activeQris.admin_whatsapp || '6281234567890').replace(/[^\d]/g, '');
-    const waPhone = rawWa.startsWith('0') ? `62${rawWa.slice(1)}` : rawWa;
-    const waText = encodeURIComponent(
-      `Halo Admin Bintang CASN, saya baru mendaftar & memesan paket tryout:\n• Kode Transaksi: ${payment?.transaction_code}\n• Nama: ${regUser?.full_name || '-'}\n• Batch: ${batch?.name || '-'} (${batch?.exam_date || '-'})\n• Nominal Transfer: ${formatRupiah(payment?.total_amount)}`
-    );
 
     return (
-      <div className="min-h-screen bg-[#F4F8FF] flex flex-col text-[#1E2030]">
+      <div className="min-h-screen bg-[#F4F8FF] flex flex-col text-[#1E2030] overflow-x-hidden">
         <PublicNavbar />
-        <div className="flex-1 flex items-center justify-center p-4 py-10">
-          <div className="w-full max-w-3xl bg-white rounded-3xl shadow-[0_24px_60px_-20px_rgba(30,64,175,0.14)] border border-slate-200/80 p-6 sm:p-8 space-y-6">
+        <div className="flex-1 flex items-center justify-center px-3 py-6 sm:p-4 sm:py-10">
+          <div className="w-full max-w-3xl min-w-0 bg-white rounded-2xl sm:rounded-3xl shadow-[0_24px_60px_-20px_rgba(30,64,175,0.14)] border border-slate-200/80 p-4 sm:p-8 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
             <Link to="/" className="inline-flex items-center" aria-label="Beranda Bintang CASN">
               <BrandLogo size="md" />
@@ -294,7 +327,7 @@ export function RegisterPage() {
                 <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
                 <div>
                   <p className="font-bold">Akun & Reservasi Batch Berhasil Dibuat!</p>
-                  <p className="text-xs mt-0.5">Silakan scan QRIS di bawah ini sesuai nominal persis (termasuk 3 digit kode unik), lalu konfirmasi via WhatsApp atau unggah bukti transfer.</p>
+                  <p className="text-xs mt-0.5">Silakan scan QRIS di bawah ini sesuai nominal persis (termasuk 3 digit kode unik), lalu unggah bukti transfer.</p>
                 </div>
               </div>
 
@@ -303,17 +336,24 @@ export function RegisterPage() {
               )}
 
               <div className="grid md:grid-cols-5 gap-6 items-start">
-                <div className="md:col-span-2 bg-slate-50 p-5 rounded-2xl border border-slate-200 text-center space-y-3">
+                <div className="md:col-span-2 min-w-0 bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-200 text-center space-y-3">
                   <div className="flex items-center justify-center gap-1.5 font-bold text-slate-900 text-sm">
                     <QrCode className="w-4 h-4 text-blue-600" /> QRIS Resmi
                   </div>
                   <p className="text-xs text-slate-500">{activeQris.qris_merchant_name || 'Bintang CASN'}</p>
                   {activeQris.qris_image_url ? (
-                    <img
-                      src={`${BASE_ORIGIN}${activeQris.qris_image_url}`}
-                      alt="QRIS Pembayaran"
-                      className="w-56 h-56 object-contain mx-auto rounded-xl border border-slate-200 bg-white p-2"
-                    />
+                    <>
+                      <img
+                        src={activeQris.qris_image_url.startsWith('http') ? activeQris.qris_image_url : `${BASE_ORIGIN}${activeQris.qris_image_url}`}
+                        alt="QRIS Pembayaran"
+                        className="w-56 h-56 object-contain mx-auto rounded-xl border border-slate-200 bg-white p-2"
+                      />
+                      <QrisDownloadButton
+                        imageUrl={activeQris.qris_image_url}
+                        transactionCode={payment?.transaction_code}
+                        className="max-w-[224px] mx-auto"
+                      />
+                    </>
                   ) : (
                     <div className="w-56 h-56 mx-auto rounded-xl border-2 border-dashed border-slate-300 flex items-center justify-center text-xs text-slate-400 p-4">
                       QRIS belum diunggah Admin
@@ -324,7 +364,7 @@ export function RegisterPage() {
                   </p>
                 </div>
 
-                <div className="md:col-span-3 space-y-4">
+                <div className="md:col-span-3 min-w-0 space-y-4">
                   <div className="p-4 rounded-xl border border-slate-200 space-y-2 text-sm">
                     <div className="flex justify-between">
                       <span className="text-slate-500">Kode Transaksi</span>
@@ -372,14 +412,6 @@ export function RegisterPage() {
                         className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
                       />
                       <div className="flex flex-wrap gap-2">
-                        <a
-                          href={`https://wa.me/${waPhone}?text=${waText}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700"
-                        >
-                          <MessageCircle className="w-4 h-4" /> Konfirmasi via WhatsApp
-                        </a>
                         <label className="cursor-pointer inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700">
                           <Upload className="w-4 h-4" />
                           {uploadingProof ? 'Mengunggah...' : 'Unggah Bukti Transfer'}
@@ -390,11 +422,8 @@ export function RegisterPage() {
                   )}
 
                   <div className="pt-2 flex flex-wrap gap-3 text-xs">
-                    <Link to="/dashboard/payments" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 text-white font-semibold hover:bg-slate-800">
-                      Lihat Status di Pembayaran Saya <ArrowRight className="w-3.5 h-3.5" />
-                    </Link>
-                    <Link to="/dashboard" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50">
-                      Ke Dashboard
+                    <Link to="/dashboard" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 text-white font-semibold hover:bg-slate-800">
+                      Masuk ke Dashboard <ArrowRight className="w-3.5 h-3.5" />
                     </Link>
                   </div>
                 </div>
@@ -408,10 +437,10 @@ export function RegisterPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F4F8FF] flex flex-col text-[#1E2030]">
+    <div className="min-h-screen bg-[#F4F8FF] flex flex-col text-[#1E2030] overflow-x-hidden">
       <PublicNavbar />
-      <div className="flex-1 flex items-center justify-center p-4 py-8 sm:py-10">
-        <div className="w-full max-w-4xl bg-white rounded-3xl shadow-[0_24px_60px_-20px_rgba(30,64,175,0.14)] border border-slate-200/80 p-6 sm:p-8">
+      <div className="flex-1 flex items-center justify-center px-3 py-6 sm:p-4 sm:py-10">
+        <div className="w-full max-w-4xl min-w-0 bg-white rounded-2xl sm:rounded-3xl shadow-[0_24px_60px_-20px_rgba(30,64,175,0.14)] border border-slate-200/80 p-4 sm:p-8">
         <div className="mb-6 pb-5 border-b border-slate-100">
           <Link to="/" className="inline-flex items-center mb-2" aria-label="Beranda Bintang CASN">
             <BrandLogo size="md" />
@@ -427,8 +456,17 @@ export function RegisterPage() {
         {error && (
           <div className="mb-4 p-3 rounded-xl bg-[#FEE2E2] border border-rose-200 text-[#B91C1C] text-xs sm:text-sm font-medium">{error}</div>
         )}
-          <form onSubmit={handleSubmit(onSubmit)} className="grid md:grid-cols-2 gap-6 items-start">
-            <div className="space-y-3.5">
+          <form
+            onSubmit={handleSubmit(onSubmit)}
+            onFocus={() => {
+              if (!startedFormTrackedRef.current) {
+                startedFormTrackedRef.current = true;
+                trackRegisterEvent({ viewed_form: true, started_form: true });
+              }
+            }}
+            className="grid md:grid-cols-2 gap-5 sm:gap-6 items-start"
+          >
+            <div className="space-y-3.5 min-w-0">
               <h2 className="text-xs font-extrabold text-[#2563EB] uppercase tracking-wider">1. Data Peserta</h2>
               <div>
                 <label htmlFor="reg-fullname" className="block text-xs font-bold text-[#1E2030] mb-1.5">Nama Lengkap</label>
@@ -457,33 +495,39 @@ export function RegisterPage() {
               </div>
             </div>
 
-            <div className="space-y-4 bg-[#F4F8FF] p-5 rounded-2xl border border-[#DBEAFE]">
+            <div className="min-w-0 w-full space-y-4 bg-[#F4F8FF] p-3.5 sm:p-5 rounded-2xl border border-[#DBEAFE]">
                 <h2 className="text-xs font-extrabold text-[#2563EB] uppercase tracking-wider">2. Pilih Paket Tryout</h2>
 
                 <div className="space-y-1.5">
                   <span className="block text-xs font-bold text-[#1E2030]">Pilih Paket</span>
-                  <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-white border border-slate-200">
+                  <div className="grid grid-cols-2 gap-1.5 sm:gap-2 p-1 rounded-xl bg-white border border-slate-200">
                     <button
                       type="button"
                       onClick={() => setSelectedPlan('REGULER')}
-                      className={`min-h-[40px] px-2.5 rounded-lg text-[11px] sm:text-xs font-bold transition-colors ${
+                      className={`min-h-[48px] py-2 px-2 sm:px-3 rounded-lg flex flex-col items-center justify-center text-center transition-colors ${
                         selectedPlan === 'REGULER'
                           ? 'bg-[#2563EB] text-white shadow-xs'
                           : 'text-[#525866] hover:text-[#1E2030]'
                       }`}
                     >
-                      Reguler ({formatRupiah(defaultPrice)})
+                      <span className="text-[11px] sm:text-xs font-bold leading-tight">Reguler</span>
+                      <span className={`text-[11px] font-telemetry font-bold mt-0.5 whitespace-nowrap ${selectedPlan === 'REGULER' ? 'text-blue-100' : 'text-[#1D4ED8]'}`}>
+                        {formatRupiah(defaultPrice)}
+                      </span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setSelectedPlan('MODUL_SERTIFIKAT')}
-                      className={`min-h-[40px] px-2.5 rounded-lg text-[11px] sm:text-xs font-bold transition-colors ${
+                      className={`min-h-[48px] py-2 px-2 sm:px-3 rounded-lg flex flex-col items-center justify-center text-center transition-colors ${
                         selectedPlan === 'MODUL_SERTIFIKAT'
                           ? 'bg-[#2563EB] text-white shadow-xs'
                           : 'text-[#525866] hover:text-[#1E2030]'
                       }`}
                     >
-                      Modul & Sertifikat (Rp 30.000)
+                      <span className="text-[11px] sm:text-xs font-bold leading-tight">Modul &amp; Sertifikat</span>
+                      <span className={`text-[11px] font-telemetry font-bold mt-0.5 whitespace-nowrap ${selectedPlan === 'MODUL_SERTIFIKAT' ? 'text-blue-100' : 'text-[#1D4ED8]'}`}>
+                        Rp 30.000
+                      </span>
                     </button>
                   </div>
                 </div>
@@ -567,13 +611,13 @@ export function RegisterPage() {
                           setVoucherErr('');
                         }}
                         placeholder="Kode voucher"
-                        className="flex-1 min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-white text-sm font-telemetry uppercase focus:border-[#2563EB] outline-none"
+                        className="flex-1 min-w-0 w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-white text-sm font-telemetry uppercase focus:border-[#2563EB] outline-none"
                       />
                       <button
                         type="button"
                         onClick={handleCheckVoucher}
                         disabled={!selectedBatchId || !voucherCode.trim()}
-                        className="min-h-[44px] px-4 rounded-xl bg-[#1E2030] text-white text-xs font-bold hover:bg-slate-800 disabled:opacity-50"
+                        className="shrink-0 min-h-[44px] px-4 rounded-xl bg-[#1E2030] text-white text-xs font-bold hover:bg-slate-800 disabled:opacity-50"
                       >
                         Cek
                       </button>
@@ -588,25 +632,25 @@ export function RegisterPage() {
                 )}
 
                 <div className="p-3.5 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] text-xs space-y-1">
-                  <div className="flex justify-between text-[#525866]">
+                  <div className="flex justify-between gap-2 text-[#525866]">
                     <span>Paket Dipilih:</span>
-                    <span className="font-bold text-[#1E2030]">
+                    <span className="font-bold text-[#1E2030] text-right">
                       {selectedPlan === 'MODUL_SERTIFIKAT' ? 'Tryout + Modul & Sertifikat' : 'Tryout Reguler'}
                     </span>
                   </div>
-                  <div className="flex justify-between text-[#525866]">
+                  <div className="flex justify-between gap-2 text-[#525866]">
                     <span>Harga Paket Tryout:</span>
-                    <span className="font-bold text-[#1E2030] font-telemetry">{formatRupiah(planPrice)}</span>
+                    <span className="font-bold text-[#1E2030] font-telemetry text-right">{formatRupiah(planPrice)}</span>
                   </div>
                   {voucherPreview && (
-                    <div className="flex justify-between text-[#15803D]">
+                    <div className="flex justify-between gap-2 text-[#15803D]">
                       <span>Diskon Voucher:</span>
-                      <span className="font-bold font-telemetry">- {formatRupiah(voucherPreview.discount_amount)}</span>
+                      <span className="font-bold font-telemetry text-right">- {formatRupiah(voucherPreview.discount_amount)}</span>
                     </div>
                   )}
-                  <div className="flex justify-between font-extrabold text-[#1D4ED8] pt-1.5 border-t border-[#BFDBFE] text-sm">
+                  <div className="flex justify-between gap-2 font-extrabold text-[#1D4ED8] pt-1.5 border-t border-[#BFDBFE] text-sm">
                     <span>Estimasi Bayar:</span>
-                    <span className="font-telemetry">{finalBasePrice === 0 ? 'Rp 0 (Gratis)' : `${formatRupiah(finalBasePrice)} + kode unik`}</span>
+                    <span className="font-telemetry text-right">{finalBasePrice === 0 ? 'Rp 0 (Gratis)' : `${formatRupiah(finalBasePrice)} + kode unik`}</span>
                   </div>
                 </div>
 

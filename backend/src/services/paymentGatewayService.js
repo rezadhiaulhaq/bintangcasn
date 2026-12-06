@@ -9,7 +9,8 @@ const {
   SystemSetting,
   User,
 } = require('../models');
-const { sendPaymentConfirmedEmail } = require('../utils/mailer');
+const { sendPaymentConfirmedEmail, sendAdminPaymentNotificationEmail } = require('../utils/mailer');
+const { getBundleModuleConfig } = require('../utils/bundleModuleConfig');
 const { logAudit } = require('../utils/auditLogger');
 const { createNotification } = require('./notificationService');
 const { sendWhatsApp } = require('./whatsappService');
@@ -225,7 +226,18 @@ async function settleGatewayPayment({ transactionCode, status = 'PAID', rawPaylo
 
     if (payment.user && payment.batch) {
       const reg = await BatchRegistration.findByPk(payment.registration_id);
-      sendPaymentConfirmedEmail(payment.user, payment, payment.batch, reg).catch(() => {});
+      const isBundle = reg?.package_plan === 'MODUL_SERTIFIKAT' || payment.package_plan === 'MODUL_SERTIFIKAT';
+      const moduleAccess = isBundle ? await getBundleModuleConfig() : null;
+      sendPaymentConfirmedEmail(payment.user, payment, payment.batch, reg, moduleAccess).catch(() => {});
+      sendAdminPaymentNotificationEmail({
+        user: payment.user,
+        payment,
+        batch: payment.batch,
+        registration: reg,
+        source: 'GATEWAY_SETTLED',
+      }).catch((mailErr) => {
+        console.error('Admin gateway payment email notification failed:', mailErr.message);
+      });
       sendWhatsApp({
         to: payment.user.whatsapp,
         message: `Halo ${payment.user.full_name}, pembayaran ${payment.transaction_code} (${payment.batch.name}) telah TERKONFIRMASI OTOMATIS. No. Peserta: ${reg?.registration_code || '-'} | Token Peserta: ${reg?.participant_token || '-'} | Kode Akses Batch: ${payment.batch.access_code || '-'}.`,

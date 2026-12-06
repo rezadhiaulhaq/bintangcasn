@@ -68,10 +68,29 @@ const Voucher = sequelize.define('Voucher', {
   indexes: [{ unique: true, fields: ['code'] }, { fields: ['is_active'] }],
 });
 
+const VisitorSession = sequelize.define('VisitorSession', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  session_id: { type: DataTypes.STRING(80), allowNull: false, unique: true },
+  source: { type: DataTypes.STRING(80), allowNull: false, defaultValue: 'Organik / Langsung' },
+  referrer: { type: DataTypes.STRING(255), allowNull: true },
+  device_type: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'desktop' },
+  max_scroll_pct: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  active_seconds: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  sections_seen_json: { type: DataTypes.JSON, allowNull: true },
+  viewed_form: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+  started_form: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+  submitted_form: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+  selected_interest: { type: DataTypes.STRING(150), allowNull: true },
+}, {
+  tableName: 'visitor_sessions',
+  indexes: [{ unique: true, fields: ['session_id'] }, { fields: ['created_at'] }],
+});
+
 module.exports = {
   RankingSnapshot,
   Notification,
   SystemSetting,
   AuditLog,
   Voucher,
+  VisitorSession,
 };

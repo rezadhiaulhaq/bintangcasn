@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   Clock, Wifi, WifiOff, ShieldAlert, AlertTriangle, Maximize, ChevronLeft,
@@ -58,6 +58,14 @@ export default function CatExamPage() {
     }
   })());
   const serverOffsetMsRef = useRef(0);
+
+  const isMobileDevice = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    const coarse = window.matchMedia?.('(pointer: coarse)')?.matches;
+    const uaMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || '');
+    const noFullscreenApi = !document.documentElement?.requestFullscreen;
+    return Boolean(coarse || uaMobile || noFullscreenApi);
+  }, []);
 
   const unlockSirenAudio = useCallback(() => {
     try {
@@ -360,6 +368,13 @@ export default function CatExamPage() {
         );
         const { violation_count, warning_limit, auto_submitted } = res.data.data;
         startSiren();
+        if (navigator.vibrate) {
+          try {
+            navigator.vibrate([280, 120, 280, 120, 400]);
+          } catch {
+            // ignore vibration API restrictions
+          }
+        }
         setViolationModal({
           message: details,
           violationCount: violation_count,
@@ -381,9 +396,11 @@ export default function CatExamPage() {
       if (document.hidden) reportViolation('TAB_SWITCH', 'Peserta berpindah tab atau meminimalkan browser.');
     };
     const onBlur = () => {
+      if (isMobileDevice) return;
       reportViolation('WINDOW_BLUR', 'Fokus jendela ujian hilang.');
     };
     const onFullscreenChange = () => {
+      if (isMobileDevice) return;
       if (!document.fullscreenElement) {
         reportViolation('FULLSCREEN_EXIT', 'Peserta keluar dari mode layar penuh (Fullscreen).');
       }
@@ -439,8 +456,10 @@ export default function CatExamPage() {
     };
 
     document.addEventListener('visibilitychange', onVisibilityChange);
-    window.addEventListener('blur', onBlur);
-    document.addEventListener('fullscreenchange', onFullscreenChange);
+    if (!isMobileDevice) {
+      window.addEventListener('blur', onBlur);
+      document.addEventListener('fullscreenchange', onFullscreenChange);
+    }
     document.addEventListener('copy', onCopyOrCut);
     document.addEventListener('cut', onCopyOrCut);
     document.addEventListener('contextmenu', onContext);
@@ -450,8 +469,10 @@ export default function CatExamPage() {
 
     return () => {
       document.removeEventListener('visibilitychange', onVisibilityChange);
-      window.removeEventListener('blur', onBlur);
-      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      if (!isMobileDevice) {
+        window.removeEventListener('blur', onBlur);
+        document.removeEventListener('fullscreenchange', onFullscreenChange);
+      }
       document.removeEventListener('copy', onCopyOrCut);
       document.removeEventListener('cut', onCopyOrCut);
       document.removeEventListener('contextmenu', onContext);
@@ -459,7 +480,7 @@ export default function CatExamPage() {
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('keyup', onKeyUp, true);
     };
-  }, [policyAccepted, attemptId, getExamHeaders, handleSessionTakeover, startSiren]);
+  }, [policyAccepted, attemptId, getExamHeaders, handleSessionTakeover, startSiren, isMobileDevice]);
 
   const selectOption = useCallback(async (optionLabel) => {
     const q = questions[currentIdx];
@@ -539,9 +560,8 @@ export default function CatExamPage() {
 
   const enterFullscreenAndStart = () => {
     unlockSirenAudio();
-    const el = document.documentElement;
-    if (el.requestFullscreen) {
-      el.requestFullscreen().catch(() => {});
+    if (!isMobileDevice && document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().catch(() => {});
     }
     setPolicyAccepted(true);
   };
@@ -580,7 +600,9 @@ export default function CatExamPage() {
             {(Array.isArray(attemptInfo?.rules) && attemptInfo.rules.length > 0
               ? attemptInfo.rules
               : [
-                  'Ujian dijalankan dalam Mode Layar Penuh (Fullscreen).',
+                  isMobileDevice
+                    ? 'Ujian pada perangkat HP berjalan dalam Mode Fokus Layar Penuh Mobile (tanpa keluar tab/aplikasi).'
+                    : 'Ujian dijalankan dalam Mode Layar Penuh (Fullscreen).',
                   'Dilarang berpindah tab, membuka aplikasi lain, menyalin teks (copy-paste), atau mencetak halaman ujian.',
                   'Setiap pelanggaran dicatat otomatis oleh sistem dan dikirim ke pengawas.',
                   'Melebihi batas peringatan dapat menyebabkan ujian otomatis disubmit.',
@@ -589,16 +611,22 @@ export default function CatExamPage() {
               <li key={rule}>{rule}</li>
             ))}
           </ul>
-          <div className="p-3.5 rounded-2xl bg-[#EFF6FF] border border-[#DBEAFE] text-xs text-[#1E40AF]">
-            <strong>Shortcut Keyboard:</strong> Tombol <code className="font-telemetry font-bold">A-E</code> memilih jawaban, <code className="font-telemetry font-bold">← / →</code> pindah soal, <code className="font-telemetry font-bold">R</code> tandai Ragu-Ragu.
-          </div>
+          {isMobileDevice ? (
+            <div className="p-3.5 rounded-2xl bg-[#EFF6FF] border border-[#DBEAFE] text-xs text-[#1E40AF] leading-relaxed">
+              <strong>Mode Fokus Mobile Aktif:</strong> Browser HP tidak mewajibkan fullscreen penuh, namun perpindahan tab atau pindah ke aplikasi lain tetap dicatat sebagai pelanggaran dan memicu alarm peringatan + getar.
+            </div>
+          ) : (
+            <div className="p-3.5 rounded-2xl bg-[#EFF6FF] border border-[#DBEAFE] text-xs text-[#1E40AF]">
+              <strong>Shortcut Keyboard:</strong> Tombol <code className="font-telemetry font-bold">A-E</code> memilih jawaban, <code className="font-telemetry font-bold">← / →</code> pindah soal, <code className="font-telemetry font-bold">R</code> tandai Ragu-Ragu.
+            </div>
+          )}
           <button
             type="button"
             onClick={enterFullscreenAndStart}
             className="w-full min-h-[46px] px-6 rounded-full bg-[#2563EB] text-white text-sm font-bold hover:bg-[#1D4ED8] transition-colors flex items-center justify-center gap-2"
           >
             <Maximize className="w-4 h-4" aria-hidden="true" />
-            <span>Masuk Fullscreen & Mulai Ujian</span>
+            <span>{isMobileDevice ? 'Aktifkan Mode Fokus & Mulai Ujian' : 'Masuk Fullscreen & Mulai Ujian'}</span>
           </button>
         </div>
       </div>
@@ -842,7 +870,7 @@ export default function CatExamPage() {
                   localStorage.removeItem(offlineStorageKey);
                   sessionStorage.removeItem(tokenStorageKey);
                   navigate(`/exam/result/${attemptId}`);
-                } else if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+                } else if (!isMobileDevice && !document.fullscreenElement && document.documentElement.requestFullscreen) {
                   document.documentElement.requestFullscreen().catch(() => {});
                 }
               }}

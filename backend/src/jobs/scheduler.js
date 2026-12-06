@@ -4,6 +4,7 @@ const { releaseExpiredReservations } = require('../services/batchService');
 const { finalizeAndScoreAttempt } = require('../services/scoringService');
 const { createNotificationsBulk } = require('../services/notificationService');
 const { sendWhatsApp } = require('../services/whatsappService');
+const { checkNewInboxMail } = require('../services/mailService');
 
 function getBatchTimes(batch) {
   const startDt = new Date(`${batch.exam_date}T${batch.start_time}+07:00`);
@@ -15,6 +16,7 @@ function getBatchTimes(batch) {
 
 function startBackgroundJobs(io) {
   let isRunning = false;
+  let lastMailPollAt = 0;
 
   const interval = setInterval(async () => {
     if (isRunning) return;
@@ -127,6 +129,11 @@ function startBackgroundJobs(io) {
         if (io) {
           io.to(`user:${attempt.user_id}`).emit('exam:auto_submitted', { attemptId: attempt.id });
         }
+      }
+
+      if (io && Date.now() - lastMailPollAt >= 60 * 1000) {
+        lastMailPollAt = Date.now();
+        checkNewInboxMail(io).catch(() => {});
       }
     } catch (err) {
       console.error('Background job error:', err.message);

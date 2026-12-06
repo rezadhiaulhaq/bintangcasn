@@ -8,6 +8,7 @@ import CustomDatePicker from '../../components/CustomDatePicker';
 import ExamEntryModal from '../../components/ExamEntryModal';
 import api from '../../services/api';
 import { getSocket } from '../../services/socket';
+import { useAuth } from '../../contexts/AuthContext';
 import { formatRupiah, formatTimeShort } from '../../utils/formatters';
 import { participantNav } from './participantNav';
 
@@ -37,6 +38,7 @@ function getSeatBadge(remaining) {
 }
 
 export default function BatchSchedulePage() {
+  const { refreshParticipantAccess } = useAuth();
   const [batches, setBatches] = useState([]);
   const [myRegs, setMyRegs] = useState([]);
   const [selectedDate, setSelectedDate] = useState('');
@@ -98,6 +100,7 @@ export default function BatchSchedulePage() {
     setRegModal({
       batch,
       formation_track: 'UMUM',
+      package_plan: 'REGULER',
       voucher_code: '',
       voucherPreview: null,
       voucherErr: '',
@@ -110,6 +113,7 @@ export default function BatchSchedulePage() {
     try {
       const res = await api.post(`/batches/${regModal.batch.id}/validate-voucher`, {
         code: regModal.voucher_code.trim(),
+        package_plan: regModal.package_plan,
       });
       setRegModal((m) => ({ ...m, voucherPreview: res.data.data }));
     } catch (err) {
@@ -128,12 +132,13 @@ export default function BatchSchedulePage() {
     try {
       const res = await api.post(`/batches/${regModal.batch.id}/register`, {
         formation_track: regModal.formation_track,
+        package_plan: regModal.package_plan || 'REGULER',
         voucher_code: regModal.voucher_code.trim() || null,
       });
-      const autoApproved = res.data.data?.autoApproved;
+      await refreshParticipantAccess();
       setRegModal(null);
       setMsg({ type: 'success', text: res.data.message });
-      setTimeout(() => navigate(autoApproved ? '/dashboard' : '/dashboard/payments'), 1200);
+      setTimeout(() => navigate('/dashboard', { replace: true }), 900);
     } catch (err) {
       const suggested = err.response?.data?.suggestedBatch;
       setRegModal(null);
@@ -548,6 +553,36 @@ export default function BatchSchedulePage() {
                   {regModal.batch.exam_date} · {formatTimeShort(regModal.batch.start_time)}–{formatTimeShort(regModal.batch.end_time)} WIB
                 </p>
               </div>
+
+              {!(regModal.batch.is_free || regModal.batch.period?.is_free) && (
+                <div>
+                  <span className="block text-xs font-bold text-[#1E2030] mb-1.5">Pilihan Paket Tryout</span>
+                  <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#F4F8FF] border border-slate-200">
+                    <button
+                      type="button"
+                      onClick={() => setRegModal((m) => ({ ...m, package_plan: 'REGULER', voucherPreview: null, voucherErr: '' }))}
+                      className={`min-h-[40px] px-2.5 rounded-lg text-xs font-bold transition-colors ${
+                        regModal.package_plan !== 'MODUL_SERTIFIKAT'
+                          ? 'bg-[#2563EB] text-white shadow-xs'
+                          : 'text-[#525866] hover:text-[#1E2030]'
+                      }`}
+                    >
+                      Reguler ({formatRupiah(regModal.batch.price ?? regModal.batch.period?.price ?? 25000)})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRegModal((m) => ({ ...m, package_plan: 'MODUL_SERTIFIKAT', voucherPreview: null, voucherErr: '' }))}
+                      className={`min-h-[40px] px-2.5 rounded-lg text-xs font-bold transition-colors ${
+                        regModal.package_plan === 'MODUL_SERTIFIKAT'
+                          ? 'bg-[#2563EB] text-white shadow-xs'
+                          : 'text-[#525866] hover:text-[#1E2030]'
+                      }`}
+                    >
+                      Modul &amp; Sertifikat (Rp30.000)
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div>
                 <label htmlFor="modal-formation-track" className="block text-xs font-bold text-[#1E2030] mb-1.5">

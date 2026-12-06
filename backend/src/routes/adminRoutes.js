@@ -1,6 +1,8 @@
 const express = require('express');
 const adminController = require('../controllers/adminController');
 const exportController = require('../controllers/exportController');
+const analyticsController = require('../controllers/analyticsController');
+const mailController = require('../controllers/mailController');
 const { authenticate, requirePermission } = require('../middlewares/auth');
 const { validateBody } = require('../middlewares/validate');
 const {
@@ -10,14 +12,16 @@ const {
   updateBatchSchema,
   verifyPaymentSchema,
   broadcastAnnouncementSchema,
+  updateBundleModuleSchema,
 } = require('../validators/schemas');
-const { uploadImage } = require('../middlewares/upload');
+const { uploadImage, uploadMailAttachments } = require('../middlewares/upload');
 
 const router = express.Router();
 
 router.use(authenticate);
 
 router.get('/dashboard', requirePermission('VIEW_MONITORING', 'VERIFY_PAYMENTS', 'MANAGE_BATCHES'), adminController.getDashboardStats);
+router.get('/analytics/visitors', requirePermission('VIEW_MONITORING', 'VERIFY_PAYMENTS', 'MANAGE_BATCHES'), analyticsController.getVisitorAnalytics);
 
 router.get('/users', requirePermission('MANAGE_USERS'), adminController.listUsers);
 router.post('/users', requirePermission('MANAGE_USERS'), adminController.createUser);
@@ -45,6 +49,7 @@ router.delete('/vouchers/:id', requirePermission('MANAGE_BATCHES', 'MANAGE_SETTI
 
 router.get('/payments', requirePermission('VERIFY_PAYMENTS'), adminController.listPayments);
 router.post('/payments/:id/verify', requirePermission('VERIFY_PAYMENTS'), validateBody(verifyPaymentSchema), adminController.verifyPayment);
+router.post('/payments/:id/resend-invoice', requirePermission('VERIFY_PAYMENTS', 'MANAGE_SETTINGS', 'MANAGE_BATCHES'), adminController.resendPaymentInvoice);
 
 router.get('/monitoring', requirePermission('VIEW_MONITORING'), adminController.getMonitoring);
 router.post('/attempts/:attemptId/review', requirePermission('VIEW_MONITORING'), adminController.reviewFlaggedAttempt);
@@ -56,8 +61,20 @@ router.get('/settings', requirePermission('MANAGE_SETTINGS'), adminController.ge
 router.put('/settings', requirePermission('MANAGE_SETTINGS'), adminController.updateSettings);
 router.get('/landing-packages', requirePermission('MANAGE_SETTINGS', 'MANAGE_BATCHES'), adminController.getLandingPackagesAdmin);
 router.put('/landing-packages', requirePermission('MANAGE_SETTINGS', 'MANAGE_BATCHES'), adminController.updateLandingPackagesAdmin);
+router.get('/module-access', requirePermission('MANAGE_SETTINGS', 'MANAGE_BATCHES'), adminController.getBundleModuleAdmin);
+router.put('/module-access', requirePermission('MANAGE_SETTINGS', 'MANAGE_BATCHES'), validateBody(updateBundleModuleSchema), adminController.updateBundleModuleAdmin);
 router.post('/settings/qris-image', requirePermission('MANAGE_SETTINGS'), uploadImage.single('qris'), adminController.uploadQrisImage);
 router.post('/settings/test-whatsapp', requirePermission('MANAGE_SETTINGS'), adminController.testWhatsAppGateway);
+router.post('/settings/test-email', requirePermission('MANAGE_SETTINGS', 'MANAGE_BATCHES'), adminController.testEmailSmtp);
+
+// Admin Webmail (Inbox & Send via Hostinger IMAP/SMTP)
+router.get('/mail/status', requirePermission('MANAGE_SETTINGS', 'VERIFY_PAYMENTS', 'MANAGE_BATCHES'), mailController.getMailStatus);
+router.get('/mail/messages', requirePermission('MANAGE_SETTINGS', 'VERIFY_PAYMENTS', 'MANAGE_BATCHES'), mailController.listMailMessages);
+router.get('/mail/messages/:uid', requirePermission('MANAGE_SETTINGS', 'VERIFY_PAYMENTS', 'MANAGE_BATCHES'), mailController.getMailMessageDetail);
+router.get('/mail/messages/:uid/attachments/:index', requirePermission('MANAGE_SETTINGS', 'VERIFY_PAYMENTS', 'MANAGE_BATCHES'), mailController.downloadMailAttachment);
+router.patch('/mail/messages/:uid/read', requirePermission('MANAGE_SETTINGS', 'VERIFY_PAYMENTS', 'MANAGE_BATCHES'), mailController.markMailRead);
+router.delete('/mail/messages/:uid', requirePermission('MANAGE_SETTINGS', 'VERIFY_PAYMENTS', 'MANAGE_BATCHES'), mailController.deleteMailMessage);
+router.post('/mail/send', requirePermission('MANAGE_SETTINGS', 'VERIFY_PAYMENTS', 'MANAGE_BATCHES'), uploadMailAttachments.array('attachments', 5), mailController.sendMailMessage);
 router.post('/announcements/broadcast', requirePermission('MANAGE_SETTINGS', 'MANAGE_BATCHES', 'MANAGE_USERS'), validateBody(broadcastAnnouncementSchema), adminController.broadcastAnnouncement);
 router.delete('/announcements/active', requirePermission('MANAGE_SETTINGS', 'MANAGE_BATCHES', 'MANAGE_USERS'), adminController.clearActiveAnnouncement);
 

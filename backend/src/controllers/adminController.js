@@ -22,9 +22,17 @@ const {
   AuditLog,
   Voucher,
 } = require('../models');
-const { sendPaymentConfirmedEmail } = require('../utils/mailer');
+const { sendPaymentConfirmedEmail, sendMail, verifySmtpConnection, getEffectiveSmtpConfig, resetTransporter } = require('../utils/mailer');
 const { DEFAULT_BATCH_RULES, generateBatchAccessCode, normalizeRulesInput } = require('../utils/batchDefaults');
 const { parseLandingPackages } = require('../utils/landingPackagesDefaults');
+const {
+  BUNDLE_MODULE_SETTING_KEY,
+  LANDING_PACKAGES_SETTING_KEY,
+  getBundleModuleConfig,
+  getLandingPackagesConfig,
+  isSafeHttpsUrl,
+} = require('../utils/bundleModuleConfig');
+const env = require('../config/env');
 const { logAudit } = require('../utils/auditLogger');
 const { createNotification, createNotificationsBulk } = require('../services/notificationService');
 const { sendWhatsApp } = require('../services/whatsappService');
@@ -290,14 +298,29 @@ async function deleteBatch(req, res) {
 async function updateUserRole(req, res) {
   const tx = await sequelize.transaction();
   try {
-    const { role_name, is_active } = req.body;
+    const bcrypt = require('bcryptjs');
+    const { role_name, is_active, new_password, full_name, whatsapp } = req.body;
     const user = await User.findByPk(req.params.id, { transaction: tx });
     if (!user) {
       await tx.rollback();
       return res.status(404).json({ success: false, message: 'Pengguna tidak ditemukan.' });
     }
-    if (is_active !== undefined) {
-      await user.update({ is_active: Boolean(is_active) }, { transaction: tx });
+
+    const userUpdates = {};
+    if (is_active !== undefined) userUpdates.is_active = Boolean(is_active);
+    if (full_name && String(full_name).trim().length >= 3) userUpdates.full_name = String(full_name).trim();
+    if (whatsapp && String(whatsapp).trim().length >= 6) userUpdates.whatsapp = String(whatsapp).trim();
+    if (new_password && String(new_password).trim().length > 0) {
+      if (String(new_password).length < 8) {
+        await tx.rollback();
+        return res.status(400).json({ success: false, message: 'Password baru minimal 8 karakter.' });
+      }
+      userUpdates.password_hash = await bcrypt.hash(String(new_password), 10);
+      userUpdates.refresh_token_hash = null;
+    }
+
+    if (Object.keys(userUpdates).length > 0) {
+      await user.update(userUpdates, { transaction: tx });
     }
     if (role_name) {
       const role = await Role.findOne({ where: { name: role_name }, transaction: tx });
@@ -313,7 +336,7 @@ async function updateUserRole(req, res) {
       action: 'USER_UPDATED_BY_ADMIN',
       entityType: 'User',
       entityId: user.id,
-      details: { role_name, is_active },
+      details: { role_name, is_active, passwordChanged: Boolean(userUpdates.password_hash) },
       ipAddress: req.ip,
       transaction: tx,
     });
@@ -538,10 +561,22 @@ async function listPayments(req, res) {
 async function verifyPayment(req, res) {
   const tx = await sequelize.transaction();
   try {
-    const { decision, notes } = req.body; // APPROVED | REJECTED | REFUNDED
-    if (!['APPROVED', 'REJECTED', 'REFUNDED'].includes(decision)) {
+    const { decision, notes } = req.body; // APPROVED | REJECTED | REFUNDED | WAITING_VERIFICATION | PENDING
+    const statusMap = {
+      APPROVED: { payment: 'PAID', reg: 'APPROVED', label: 'disetujui (LUNAS)' },
+      REJECTED: { payment: 'REJECTED', reg: 'REJECTED', label: 'ditolak' },
+      REFUNDED: { payment: 'REFUNDED', reg: 'CANCELLED', label: 'di-refund' },
+      WAITING_VERIFICATION: { payment: 'WAITING_VERIFICATION', reg: 'WAITING_VERIFICATION', label: 'dikembalikan ke antrean pengecekan' },
+      PENDING: { payment: 'PENDING', reg: 'RESERVED', label: 'dikembalikan ke status menunggu pembayaran' },
+    };
+
+    const targetMeta = statusMap[decision];
+    if (!targetMeta) {
       await tx.rollback();
-      return res.status(400).json({ success: false, message: 'Keputusan harus APPROVED, REJECTED, atau REFUNDED.' });
+      return res.status(400).json({
+        success: false,
+        message: 'Keputusan harus APPROVED, REJECTED, REFUNDED, WAITING_VERIFICATION, atau PENDING.',
+      });
     }
 
     const payment = await Payment.findByPk(req.params.id, {
@@ -558,19 +593,22 @@ async function verifyPayment(req, res) {
       return res.status(404).json({ success: false, message: 'Pembayaran tidak ditemukan.' });
     }
 
-    if (decision === 'APPROVED' && payment.status === 'PAID') {
+    const previousPaymentStatus = payment.status;
+    if (previousPaymentStatus === targetMeta.payment) {
       await tx.rollback();
-      return res.status(400).json({ success: false, message: 'Pembayaran ini sudah disetujui sebelumnya.' });
-    }
-    if (decision === 'REFUNDED' && payment.status !== 'PAID') {
-      await tx.rollback();
-      return res.status(400).json({ success: false, message: 'Hanya pembayaran berstatus PAID yang dapat di-refund.' });
+      return res.status(400).json({
+        success: false,
+        message: `Status pembayaran sudah ${targetMeta.payment}.`,
+      });
     }
 
     const batch = await ExamBatch.findByPk(payment.batch_id, { transaction: tx, lock: tx.LOCK.UPDATE });
 
-    // If approving an EXPIRED/REJECTED/REFUNDED payment, ensure batch slot is still available
-    if (decision === 'APPROVED' && ['EXPIRED', 'REJECTED', 'REFUNDED'].includes(payment.status) && batch) {
+    const inactiveStatuses = new Set(['EXPIRED', 'REJECTED', 'REFUNDED']);
+    const activeTargetDecisions = new Set(['APPROVED', 'WAITING_VERIFICATION', 'PENDING']);
+
+    // Ensure slot is still available when re-activating a non-slot-holding transaction
+    if (inactiveStatuses.has(previousPaymentStatus) && activeTargetDecisions.has(decision) && batch) {
       const currentActive = await BatchRegistration.count({
         where: {
           batch_id: batch.id,
@@ -582,20 +620,18 @@ async function verifyPayment(req, res) {
         await tx.rollback();
         return res.status(409).json({
           success: false,
-          message: 'Slot batch sudah penuh, pembayaran kedaluwarsa/ditolak ini tidak dapat disetujui.',
+          message: 'Slot batch sudah penuh, transaksi ini tidak dapat diaktifkan kembali.',
         });
       }
     }
 
-    const newPaymentStatus =
-      decision === 'APPROVED' ? 'PAID' : decision === 'REFUNDED' ? 'REFUNDED' : 'REJECTED';
-    const newRegStatus =
-      decision === 'APPROVED' ? 'APPROVED' : decision === 'REFUNDED' ? 'CANCELLED' : 'REJECTED';
+    const newPaymentStatus = targetMeta.payment;
+    const newRegStatus = targetMeta.reg;
 
     await payment.update(
       {
         status: newPaymentStatus,
-        paid_at: decision === 'APPROVED' ? new Date() : payment.paid_at,
+        paid_at: decision === 'APPROVED' ? new Date() : null,
       },
       { transaction: tx }
     );
@@ -647,7 +683,9 @@ async function verifyPayment(req, res) {
 
     if (decision === 'APPROVED' && payment.user && payment.batch) {
       const reg = await BatchRegistration.findByPk(payment.registration_id);
-      sendPaymentConfirmedEmail(payment.user, payment, payment.batch, reg).catch((e) =>
+      const isBundle = reg?.package_plan === 'MODUL_SERTIFIKAT' || payment.package_plan === 'MODUL_SERTIFIKAT';
+      const moduleAccess = isBundle ? await getBundleModuleConfig() : null;
+      sendPaymentConfirmedEmail(payment.user, payment, payment.batch, reg, moduleAccess).catch((e) =>
         console.error('Confirmation email error:', e.message)
       );
       sendWhatsApp({
@@ -662,27 +700,38 @@ async function verifyPayment(req, res) {
         ? 'Pembayaran Disetujui'
         : decision === 'REFUNDED'
           ? 'Pembayaran Di-refund'
-          : 'Pembayaran Ditolak';
+          : decision === 'WAITING_VERIFICATION'
+            ? 'Status Pembayaran Diperbarui'
+            : decision === 'PENDING'
+              ? 'Menunggu Pembayaran'
+              : 'Pembayaran Ditolak';
     const notifMsg =
       decision === 'APPROVED'
         ? `Pembayaran ${payment.transaction_code} untuk ${payment.batch?.name || 'Batch'} disetujui. Anda siap mengikuti ujian.`
         : decision === 'REFUNDED'
           ? `Pembayaran ${payment.transaction_code} telah diproses refund.${notes ? ` Catatan: ${notes}` : ''}`
-          : `Bukti pembayaran ${payment.transaction_code} ditolak.${notes ? ` Alasan: ${notes}` : ' Silakan unggah ulang bukti transfer.'}`;
+          : decision === 'WAITING_VERIFICATION'
+            ? `Status pembayaran ${payment.transaction_code} diubah ke antrean pengecekan admin.${notes ? ` Catatan: ${notes}` : ''}`
+            : decision === 'PENDING'
+              ? `Status pembayaran ${payment.transaction_code} dikembalikan ke menunggu pembayaran.${notes ? ` Catatan: ${notes}` : ''}`
+              : `Bukti pembayaran ${payment.transaction_code} ditolak.${notes ? ` Alasan: ${notes}` : ' Silakan unggah ulang bukti transfer.'}`;
     createNotification({
       userId: payment.user_id,
       title: notifTitle,
       message: notifMsg,
       type: decision === 'APPROVED' ? 'SUCCESS' : decision === 'REJECTED' ? 'ERROR' : 'WARNING',
-      linkUrl: decision === 'APPROVED' ? '/dashboard' : '/dashboard/payments',
+      linkUrl: '/dashboard',
       io,
     }).catch(() => {});
 
     if (io) {
-      io.to(`user:${payment.user_id}`).emit('payment:status_changed', {
+      const statusPayload = {
         paymentId: payment.id,
         status: newPaymentStatus,
-      });
+        registrationStatus: newRegStatus,
+      };
+      io.to(`user:${payment.user_id}`).emit('payment:status_changed', statusPayload);
+      io.to('admin').emit('payment:status_changed', statusPayload);
       if (batch) {
         io.emit('batch:updated', {
           batchId: batch.id,
@@ -693,10 +742,9 @@ async function verifyPayment(req, res) {
       }
     }
 
-    const label = decision === 'APPROVED' ? 'disetujui' : decision === 'REFUNDED' ? 'di-refund' : 'ditolak';
     return res.json({
       success: true,
-      message: `Pembayaran berhasil ${label}.`,
+      message: `Pembayaran berhasil ${targetMeta.label}.`,
     });
   } catch (err) {
     if (!tx.finished) await tx.rollback();
@@ -752,26 +800,133 @@ async function getMonitoring(req, res) {
     }
 
     const nowMs = Date.now();
+    const violations = await ExamViolation.findAll({
+      where: violationWhere,
+      include: [{ model: User, as: 'user', attributes: ['full_name', 'email'] }],
+      order: [['created_at', 'DESC']],
+      limit: 80,
+    });
+
+    const violationsByAttempt = {};
+    for (const v of violations) {
+      const vp = v.toJSON();
+      if (!violationsByAttempt[vp.attempt_id]) violationsByAttempt[vp.attempt_id] = [];
+      if (violationsByAttempt[vp.attempt_id].length < 3) {
+        violationsByAttempt[vp.attempt_id].push(vp);
+      }
+    }
+
     const enrichedAttempts = attempts.map((a) => {
       const plain = a.toJSON();
       const stale =
         plain.status === 'IN_PROGRESS' &&
         plain.last_heartbeat_at &&
         nowMs - new Date(plain.last_heartbeat_at).getTime() > 45000;
+      const isCheating = Boolean(
+        Number(plain.violation_count || 0) > 0 || plain.is_flagged || plain.status === 'FLAGGED'
+      );
       return {
         ...plain,
         connection_status: stale ? 'OFFLINE' : plain.connection_status,
         answered_count: answerCountMap[plain.id] || 0,
         total_questions: plain.package?.total_questions || 110,
+        is_cheating: isCheating,
+        recent_violations: violationsByAttempt[plain.id] || [],
       };
     });
 
-    const violations = await ExamViolation.findAll({
-      where: violationWhere,
-      include: [{ model: User, as: 'user', attributes: ['full_name', 'email'] }],
-      order: [['created_at', 'DESC']],
-      limit: 50,
+    // Aggregate batch-level monitoring summary
+    const allBatches = await ExamBatch.findAll({
+      order: [
+        [literal("CASE WHEN exam_status = 'ONGOING' THEN 0 WHEN exam_status = 'SCHEDULED' THEN 1 ELSE 2 END"), 'ASC'],
+        ['exam_date', 'DESC'],
+        ['start_time', 'DESC'],
+      ],
+      limit: 40,
     });
+
+    const summaryBatchIds = allBatches.map((b) => b.id);
+    let batchStatsMap = {};
+    if (summaryBatchIds.length > 0) {
+      const [approvedRows, batchAttemptRows] = await Promise.all([
+        BatchRegistration.findAll({
+          where: { batch_id: { [Op.in]: summaryBatchIds }, status: 'APPROVED' },
+          attributes: ['batch_id', [fn('COUNT', col('id')), 'cnt']],
+          group: ['batch_id'],
+          raw: true,
+        }),
+        ExamAttempt.findAll({
+          where: { batch_id: { [Op.in]: summaryBatchIds } },
+          attributes: ['batch_id', 'status', 'violation_count', 'is_flagged', 'connection_status', 'last_heartbeat_at'],
+          raw: true,
+        }),
+      ]);
+
+      const approvedMap = Object.fromEntries(approvedRows.map((r) => [r.batch_id, Number(r.cnt || 0)]));
+      for (const bid of summaryBatchIds) {
+        batchStatsMap[bid] = {
+          approved_count: approvedMap[bid] || 0,
+          in_progress_count: 0,
+          online_count: 0,
+          cheating_count: 0,
+          submitted_count: 0,
+          total_violations: 0,
+        };
+      }
+      for (const row of batchAttemptRows) {
+        const bucket = batchStatsMap[row.batch_id];
+        if (!bucket) continue;
+        if (row.status === 'IN_PROGRESS') {
+          bucket.in_progress_count += 1;
+          const stale =
+            row.last_heartbeat_at && nowMs - new Date(row.last_heartbeat_at).getTime() > 45000;
+          if (!stale && row.connection_status === 'ONLINE') bucket.online_count += 1;
+        } else {
+          bucket.submitted_count += 1;
+        }
+        const vCnt = Number(row.violation_count || 0);
+        bucket.total_violations += vCnt;
+        if (vCnt > 0 || row.is_flagged || row.status === 'FLAGGED') {
+          bucket.cheating_count += 1;
+        }
+      }
+    }
+
+    const batchesSummary = allBatches.map((b) => {
+      const plain = b.toJSON();
+      return {
+        ...plain,
+        ...(batchStatsMap[plain.id] || {
+          approved_count: 0,
+          in_progress_count: 0,
+          online_count: 0,
+          cheating_count: 0,
+          submitted_count: 0,
+          total_violations: 0,
+        }),
+      };
+    });
+
+    let waitingParticipants = [];
+    if (batch_id) {
+      const startedRegs = await ExamAttempt.findAll({
+        where: { batch_id },
+        attributes: ['registration_id'],
+        raw: true,
+      });
+      const startedRegIds = startedRegs.map((r) => r.registration_id).filter(Boolean);
+      const regWhere = {
+        batch_id,
+        status: 'APPROVED',
+        ...(startedRegIds.length > 0 ? { id: { [Op.notIn]: startedRegIds } } : {}),
+      };
+      const regs = await BatchRegistration.findAll({
+        where: regWhere,
+        include: [{ model: User, as: 'user', attributes: ['id', 'full_name', 'email', 'whatsapp'] }],
+        order: [['created_at', 'ASC']],
+      });
+      waitingParticipants = regs.map((r) => r.toJSON());
+    }
 
     return res.json({
       success: true,
@@ -781,6 +936,8 @@ async function getMonitoring(req, res) {
         page: pageNum,
         totalPages: Math.max(1, Math.ceil(count / limitNum)),
         violations,
+        batchesSummary,
+        waitingParticipants,
       },
     });
   } catch (err) {
@@ -788,12 +945,20 @@ async function getMonitoring(req, res) {
   }
 }
 
+const SECRET_SETTING_KEYS = new Set([
+  'smtp_pass',
+  'imap_pass',
+  'payment_gateway_server_key',
+  'payment_gateway_webhook_secret',
+  'wa_gateway_token',
+]);
+
 async function getSettings(req, res) {
   try {
     const settings = await SystemSetting.findAll({ order: [['setting_key', 'ASC']] });
     const map = {};
     settings.forEach((s) => {
-      map[s.setting_key] = s.setting_value;
+      map[s.setting_key] = SECRET_SETTING_KEYS.has(s.setting_key) && s.setting_value ? '********' : s.setting_value;
     });
     return res.json({ success: true, data: map });
   } catch (err) {
@@ -803,19 +968,27 @@ async function getSettings(req, res) {
 
 async function updateSettings(req, res) {
   try {
-    const updates = req.body;
+    const updates = req.body || {};
+    const sanitizedDetails = {};
+    let smtpChanged = false;
     for (const [key, val] of Object.entries(updates)) {
+      if (SECRET_SETTING_KEYS.has(key) && (val === '********' || val === undefined)) {
+        continue;
+      }
+      if (key.startsWith('smtp_') || key.startsWith('imap_')) smtpChanged = true;
+      sanitizedDetails[key] = SECRET_SETTING_KEYS.has(key) ? '[REDACTED]' : val;
       const [row, created] = await SystemSetting.findOrCreate({
         where: { setting_key: key },
-        defaults: { setting_key: key, setting_value: String(val) },
+        defaults: { setting_key: key, setting_value: String(val ?? '') },
       });
-      if (!created) await row.update({ setting_value: String(val) });
+      if (!created) await row.update({ setting_value: String(val ?? '') });
     }
+    if (smtpChanged) resetTransporter();
     await logAudit({
       userId: req.user.id,
       action: 'SETTINGS_UPDATED',
       entityType: 'SystemSetting',
-      details: updates,
+      details: sanitizedDetails,
       ipAddress: req.ip,
     });
     return res.json({ success: true, message: 'Pengaturan sistem berhasil disimpan.' });
@@ -1437,10 +1610,21 @@ async function clearActiveAnnouncement(req, res) {
   }
 }
 
+async function upsertSetting(key, value, description) {
+  const [row, created] = await SystemSetting.findOrCreate({
+    where: { setting_key: key },
+    defaults: { setting_key: key, setting_value: value, description },
+  });
+  if (!created) {
+    await row.update({ setting_value: value, ...(description ? { description } : {}) });
+  }
+  return row;
+}
+
 async function getLandingPackagesAdmin(req, res) {
   try {
-    const setting = await SystemSetting.findByPk('landing_packages_json');
-    return res.json({ success: true, data: parseLandingPackages(setting?.value) });
+    const packages = await getLandingPackagesConfig();
+    return res.json({ success: true, data: packages });
   } catch (err) {
     return res.status(500).json({ success: false, message: 'Gagal memuat pengaturan paket.' });
   }
@@ -1471,11 +1655,11 @@ async function updateLandingPackagesAdmin(req, res) {
       is_featured: Boolean(p.is_featured),
     }));
 
-    await SystemSetting.upsert({
-      key: 'landing_packages_json',
-      value: JSON.stringify(sanitized),
-      description: 'Daftar paket & harga coret untuk halaman landing page',
-    });
+    await upsertSetting(
+      LANDING_PACKAGES_SETTING_KEY,
+      JSON.stringify(sanitized),
+      'Daftar paket & harga coret untuk halaman landing page'
+    );
 
     await logAudit({
       userId: req.user.id,
@@ -1497,6 +1681,158 @@ async function updateLandingPackagesAdmin(req, res) {
     });
   } catch (err) {
     return res.status(500).json({ success: false, message: 'Gagal menyimpan paket & harga.' });
+  }
+}
+
+async function getBundleModuleAdmin(req, res) {
+  try {
+    const config = await getBundleModuleConfig();
+    const smtpCfg = await getEffectiveSmtpConfig();
+    const recipients = await Payment.findAll({
+      where: { package_plan: 'MODUL_SERTIFIKAT' },
+      include: [
+        { model: User, as: 'user', attributes: ['id', 'full_name', 'email', 'whatsapp'] },
+        { model: ExamBatch, as: 'batch', attributes: ['id', 'name', 'exam_date'] },
+        { model: BatchRegistration, as: 'registration', attributes: ['id', 'registration_code', 'status', 'package_plan'] },
+      ],
+      order: [['created_at', 'DESC']],
+      limit: 100,
+    });
+
+    return res.json({
+      success: true,
+      data: {
+        config,
+        smtpConfigured: Boolean(smtpCfg.user && smtpCfg.pass),
+        smtpFrom: smtpCfg.from,
+        smtpConfig: {
+          smtp_host: smtpCfg.host,
+          smtp_port: String(smtpCfg.port),
+          smtp_user: smtpCfg.user,
+          smtp_from: smtpCfg.from,
+          imap_host: smtpCfg.imapHost,
+          imap_port: String(smtpCfg.imapPort),
+          has_password: Boolean(smtpCfg.pass),
+        },
+        recipients,
+      },
+    });
+  } catch (err) {
+    console.error('getBundleModuleAdmin error:', err);
+    return res.status(500).json({ success: false, message: 'Gagal memuat pengaturan modul Google Drive.' });
+  }
+}
+
+async function updateBundleModuleAdmin(req, res) {
+  try {
+    const payload = req.validatedBody || req.body || {};
+    const gdriveUrl = String(payload.gdrive_url || '').trim();
+    if (gdriveUrl && !isSafeHttpsUrl(gdriveUrl)) {
+      return res.status(400).json({ success: false, message: 'URL Google Drive harus menggunakan protokol https:// yang valid.' });
+    }
+
+    const sanitized = {
+      gdrive_url: gdriveUrl,
+      title: String(payload.title || '').trim(),
+      notes: String(payload.notes || '').trim(),
+      is_active: payload.is_active !== false,
+    };
+
+    await upsertSetting(
+      BUNDLE_MODULE_SETTING_KEY,
+      JSON.stringify(sanitized),
+      'Konfigurasi tautan Google Drive modul untuk peserta paket bundle'
+    );
+
+    await logAudit({
+      userId: req.user.id,
+      action: 'BUNDLE_MODULE_GDRIVE_UPDATED',
+      entityType: 'SystemSetting',
+      details: { hasUrl: Boolean(sanitized.gdrive_url), isActive: sanitized.is_active },
+      ipAddress: req.ip,
+    });
+
+    return res.json({
+      success: true,
+      message: 'Pengaturan Link Google Drive modul berhasil disimpan.',
+      data: sanitized,
+    });
+  } catch (err) {
+    console.error('updateBundleModuleAdmin error:', err);
+    return res.status(500).json({ success: false, message: 'Gagal menyimpan link Google Drive modul.' });
+  }
+}
+
+async function resendPaymentInvoice(req, res) {
+  try {
+    const payment = await Payment.findByPk(req.params.id, {
+      include: [
+        { model: User, as: 'user' },
+        { model: ExamBatch, as: 'batch' },
+        { model: BatchRegistration, as: 'registration' },
+      ],
+    });
+    if (!payment || !payment.user || !payment.batch) {
+      return res.status(404).json({ success: false, message: 'Transaksi pembayaran tidak ditemukan.' });
+    }
+    if (payment.status !== 'PAID') {
+      return res.status(400).json({ success: false, message: 'Invoice & akses hanya bisa dikirim untuk transaksi berstatus PAID.' });
+    }
+
+    const isBundle =
+      payment.registration?.package_plan === 'MODUL_SERTIFIKAT' ||
+      payment.package_plan === 'MODUL_SERTIFIKAT';
+    const moduleAccess = isBundle ? await getBundleModuleConfig() : null;
+
+    await sendPaymentConfirmedEmail(payment.user, payment, payment.batch, payment.registration, moduleAccess);
+    await logAudit({
+      userId: req.user.id,
+      action: 'PAYMENT_INVOICE_RESENT',
+      entityType: 'Payment',
+      entityId: payment.id,
+      details: { transaction_code: payment.transaction_code, to: payment.user.email, isBundle },
+      ipAddress: req.ip,
+    });
+
+    return res.json({
+      success: true,
+      message: `Email invoice & akses berhasil dikirim ulang ke ${payment.user.email}.`,
+    });
+  } catch (err) {
+    console.error('resendPaymentInvoice error:', err);
+    return res.status(500).json({ success: false, message: 'Gagal mengirim ulang email invoice.' });
+  }
+}
+
+async function testEmailSmtp(req, res) {
+  try {
+    const recipient = String(req.body?.to || req.user?.email || '').trim();
+    if (!recipient) {
+      return res.status(400).json({ success: false, message: 'Alamat email tujuan wajib diisi.' });
+    }
+    const status = await verifySmtpConnection();
+    if (!status.configured) {
+      return res.status(400).json({ success: false, message: status.message });
+    }
+    await sendMail({
+      to: recipient,
+      subject: 'Uji Koneksi Email SMTP Hostinger - Bintang CASN',
+      title: 'Koneksi SMTP Hostinger Berhasil',
+      bodyHtml: `
+        <p>Email ini membuktikan konfigurasi SMTP Hostinger untuk <strong>Bintang Tryout CASN</strong> telah aktif dan siap mengirim invoice otomatis.</p>
+        <p style="font-size:13px; color:#475569;">Pengirim: <strong>${status.from}</strong><br/>Host: <code>${status.host}:${status.port}</code></p>
+      `,
+    });
+    return res.json({
+      success: true,
+      message: `Email uji coba berhasil dikirim ke ${recipient} dari ${status.from}.`,
+    });
+  } catch (err) {
+    console.error('testEmailSmtp error:', err);
+    return res.status(500).json({
+      success: false,
+      message: `Gagal terhubung ke SMTP Hostinger: ${err.message}`,
+    });
   }
 }
 
@@ -1538,4 +1874,8 @@ module.exports = {
   clearActiveAnnouncement,
   getLandingPackagesAdmin,
   updateLandingPackagesAdmin,
+  getBundleModuleAdmin,
+  updateBundleModuleAdmin,
+  resendPaymentInvoice,
+  testEmailSmtp,
 };

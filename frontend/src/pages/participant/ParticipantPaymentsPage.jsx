@@ -1,11 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  Clock, CheckCircle2, Upload, Copy, Check, XCircle, Zap, MessageCircle, QrCode, X
+  Clock, CheckCircle2, Upload, Copy, Check, XCircle, Zap, QrCode, X
 } from 'lucide-react';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import Badge from '../../components/Badge';
 import Pagination from '../../components/Pagination';
+import QrisDownloadButton from '../../components/QrisDownloadButton';
 import api, { BASE_ORIGIN } from '../../services/api';
 import { getSocket } from '../../services/socket';
 import { useAuth } from '../../contexts/AuthContext';
@@ -30,7 +31,8 @@ function getPaymentStatusMeta(status) {
 }
 
 export default function ParticipantPaymentsPage() {
-  const { user } = useAuth();
+  const { user, refreshParticipantAccess } = useAuth();
+  const navigate = useNavigate();
   const [payments, setPayments] = useState([]);
   const [qrisInfo, setQrisInfo] = useState({});
   const [uploadingId, setUploadingId] = useState(null);
@@ -53,14 +55,18 @@ export default function ParticipantPaymentsPage() {
     setQrisInfo(qRes.data.data || {});
   };
 
+  const loadRef = useRef(load);
+  loadRef.current = load;
+
   useEffect(() => {
     load();
     const timer = setInterval(() => setNowMs(Date.now()), 1000);
     const socket = getSocket();
-    socket.on('payment:status_changed', load);
+    const onPaymentChanged = () => loadRef.current();
+    socket.on('payment:status_changed', onPaymentChanged);
     return () => {
       clearInterval(timer);
-      socket.off('payment:status_changed', load);
+      socket.off('payment:status_changed', onPaymentChanged);
     };
   }, []);
 
@@ -87,6 +93,11 @@ export default function ParticipantPaymentsPage() {
       await api.post(`/payments/${paymentId}/upload-proof`, form, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
+      const nextAccess = await refreshParticipantAccess();
+      if (nextAccess?.locked) {
+        navigate('/dashboard', { replace: true });
+        return;
+      }
       await load();
       setFeedback({ type: 'success', text: 'Bukti pembayaran berhasil diunggah. Menunggu verifikasi admin.' });
     } catch (err) {
@@ -217,6 +228,11 @@ export default function ParticipantPaymentsPage() {
                         <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${statusMeta.cls}`}>
                           {statusMeta.label}
                         </span>
+                        {p.package_plan === 'MODUL_SERTIFIKAT' && (
+                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#EFF6FF] text-[#1D4ED8] border border-[#DBEAFE]">
+                            Bundle Modul &amp; Sertifikat
+                          </span>
+                        )}
                         {p.status === 'PENDING' && expMs > 0 && (
                           <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-telemetry font-bold border ${
                             leftSec > 0
@@ -282,11 +298,6 @@ export default function ParticipantPaymentsPage() {
         const latestVerif = p.verifications?.[0];
         const canUpload = ['PENDING', 'REJECTED'].includes(p.status);
         const statusMeta = getPaymentStatusMeta(p.status);
-        const rawWa = String(qrisInfo.admin_whatsapp || '6281234567890').replace(/[^\d]/g, '');
-        const waPhone = rawWa.startsWith('0') ? `62${rawWa.slice(1)}` : rawWa;
-        const waText = encodeURIComponent(
-          `Halo Admin Bintang CASN, saya ingin konfirmasi transfer pembayaran tryout:\n• Kode Transaksi: ${p.transaction_code}\n• Nama: ${user?.full_name || '-'}\n• Batch: ${p.batch?.name || '-'} (${p.batch?.exam_date || '-'})\n• Nominal Transfer: ${formatRupiah(p.total_amount)}`
-        );
 
         return (
           <div className="fixed inset-0 bg-[#1E2030]/65 backdrop-blur-[2px] z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
@@ -327,11 +338,18 @@ export default function ParticipantPaymentsPage() {
                     <p className="text-xs text-[#525866]">{qrisInfo.qris_merchant_name || 'Bintang CASN'}</p>
                   </div>
                   {qrisInfo.qris_image_url ? (
-                    <img
-                      src={`${BASE_ORIGIN}${qrisInfo.qris_image_url}`}
-                      alt="QRIS Resmi"
-                      className="w-48 h-48 object-contain mx-auto rounded-xl border border-slate-200 bg-white p-1.5"
-                    />
+                    <>
+                      <img
+                        src={qrisInfo.qris_image_url.startsWith('http') ? qrisInfo.qris_image_url : `${BASE_ORIGIN}${qrisInfo.qris_image_url}`}
+                        alt="QRIS Resmi"
+                        className="w-48 h-48 object-contain mx-auto rounded-xl border border-slate-200 bg-white p-1.5"
+                      />
+                      <QrisDownloadButton
+                        imageUrl={qrisInfo.qris_image_url}
+                        transactionCode={p.transaction_code}
+                        className="max-w-[192px] mx-auto"
+                      />
+                    </>
                   ) : (
                     <div className="w-48 h-48 mx-auto rounded-xl border-2 border-dashed border-slate-300 flex items-center justify-center text-slate-400 text-xs p-4">
                       QRIS belum diunggah oleh Admin
@@ -404,15 +422,6 @@ export default function ParticipantPaymentsPage() {
                           </button>
                         )}
                       </div>
-
-                      <a
-                        href={`https://wa.me/${waPhone}?text=${waText}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] text-[#15803D] text-xs font-bold hover:bg-[#D1FAE5] transition-colors"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5" /> Konfirmasi via WhatsApp
-                      </a>
 
                       {p.status === 'PENDING' && (
                         confirmCancelId === p.id ? (
