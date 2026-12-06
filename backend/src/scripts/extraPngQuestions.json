@@ -446,5 +446,2501 @@
     "ans": "C",
     "exp": "Suhu pukul 08:00 = 42°C, pukul 12:00 = 68°C. Kenaikan = 68 − 42 = 26°C. Persentase kenaikan = (26 / 42) × 100% = 61,90%.",
     "ref": "BintangCASN Grafik PNG - Persentase Perubahan"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-39-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Pola transformasi: Bangun luar bertambah 1 sisi, bangun dalam tetap. Maka jawaban yang tepat adalah Gambar (A).",
+    "ref": "BintangCASN Figural PNG - Analogi #39"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-40-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Pola transformasi: Bangun luar dan bangun dalam bertukar bentuk. Maka jawaban yang tepat adalah Gambar (B).",
+    "ref": "BintangCASN Figural PNG - Analogi #40"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-41-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "C",
+    "exp": "Pola transformasi: Bangun berputar 45° dan warna isian bertukar. Maka jawaban yang tepat adalah Gambar (C).",
+    "ref": "BintangCASN Figural PNG - Analogi #41"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-42-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "D",
+    "exp": "Pola transformasi: Bangun luar tetap, bangun dalam bertambah 1 sisi. Maka jawaban yang tepat adalah Gambar (D).",
+    "ref": "BintangCASN Figural PNG - Analogi #42"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-43-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "E",
+    "exp": "Pola transformasi: Bangun luar bertambah 1 sisi, bangun dalam tetap. Maka jawaban yang tepat adalah Gambar (E).",
+    "ref": "BintangCASN Figural PNG - Analogi #43"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-44-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Pola transformasi: Bangun luar dan bangun dalam bertukar bentuk. Maka jawaban yang tepat adalah Gambar (A).",
+    "ref": "BintangCASN Figural PNG - Analogi #44"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-45-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Pola transformasi: Bangun berputar 45° dan warna isian bertukar. Maka jawaban yang tepat adalah Gambar (B).",
+    "ref": "BintangCASN Figural PNG - Analogi #45"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-46-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "C",
+    "exp": "Pola transformasi: Bangun luar tetap, bangun dalam bertambah 1 sisi. Maka jawaban yang tepat adalah Gambar (C).",
+    "ref": "BintangCASN Figural PNG - Analogi #46"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-47-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "D",
+    "exp": "Pola transformasi: Bangun luar bertambah 1 sisi, bangun dalam tetap. Maka jawaban yang tepat adalah Gambar (D).",
+    "ref": "BintangCASN Figural PNG - Analogi #47"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-48-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "E",
+    "exp": "Pola transformasi: Bangun luar dan bangun dalam bertukar bentuk. Maka jawaban yang tepat adalah Gambar (E).",
+    "ref": "BintangCASN Figural PNG - Analogi #48"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-49-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Pola transformasi: Bangun berputar 45° dan warna isian bertukar. Maka jawaban yang tepat adalah Gambar (A).",
+    "ref": "BintangCASN Figural PNG - Analogi #49"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-50-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Pola transformasi: Bangun luar tetap, bangun dalam bertambah 1 sisi. Maka jawaban yang tepat adalah Gambar (B).",
+    "ref": "BintangCASN Figural PNG - Analogi #50"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-51-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "C",
+    "exp": "Pola transformasi: Bangun luar bertambah 1 sisi, bangun dalam tetap. Maka jawaban yang tepat adalah Gambar (C).",
+    "ref": "BintangCASN Figural PNG - Analogi #51"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-52-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "D",
+    "exp": "Pola transformasi: Bangun luar dan bangun dalam bertukar bentuk. Maka jawaban yang tepat adalah Gambar (D).",
+    "ref": "BintangCASN Figural PNG - Analogi #52"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-53-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "E",
+    "exp": "Pola transformasi: Bangun berputar 45° dan warna isian bertukar. Maka jawaban yang tepat adalah Gambar (E).",
+    "ref": "BintangCASN Figural PNG - Analogi #53"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-54-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Pola transformasi: Bangun luar tetap, bangun dalam bertambah 1 sisi. Maka jawaban yang tepat adalah Gambar (A).",
+    "ref": "BintangCASN Figural PNG - Analogi #54"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-55-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Pola transformasi: Bangun luar bertambah 1 sisi, bangun dalam tetap. Maka jawaban yang tepat adalah Gambar (B).",
+    "ref": "BintangCASN Figural PNG - Analogi #55"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-56-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "C",
+    "exp": "Pola transformasi: Bangun luar dan bangun dalam bertukar bentuk. Maka jawaban yang tepat adalah Gambar (C).",
+    "ref": "BintangCASN Figural PNG - Analogi #56"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-57-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "D",
+    "exp": "Pola transformasi: Bangun berputar 45° dan warna isian bertukar. Maka jawaban yang tepat adalah Gambar (D).",
+    "ref": "BintangCASN Figural PNG - Analogi #57"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-58-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "E",
+    "exp": "Pola transformasi: Bangun luar tetap, bangun dalam bertambah 1 sisi. Maka jawaban yang tepat adalah Gambar (E).",
+    "ref": "BintangCASN Figural PNG - Analogi #58"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-59-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Pola transformasi: Bangun luar bertambah 1 sisi, bangun dalam tetap. Maka jawaban yang tepat adalah Gambar (A).",
+    "ref": "BintangCASN Figural PNG - Analogi #59"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-60-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Pola transformasi: Bangun luar dan bangun dalam bertukar bentuk. Maka jawaban yang tepat adalah Gambar (B).",
+    "ref": "BintangCASN Figural PNG - Analogi #60"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-61-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "C",
+    "exp": "Pola transformasi: Bangun berputar 45° dan warna isian bertukar. Maka jawaban yang tepat adalah Gambar (C).",
+    "ref": "BintangCASN Figural PNG - Analogi #61"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-62-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "D",
+    "exp": "Pola transformasi: Bangun luar tetap, bangun dalam bertambah 1 sisi. Maka jawaban yang tepat adalah Gambar (D).",
+    "ref": "BintangCASN Figural PNG - Analogi #62"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-63-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "E",
+    "exp": "Pola transformasi: Bangun luar bertambah 1 sisi, bangun dalam tetap. Maka jawaban yang tepat adalah Gambar (E).",
+    "ref": "BintangCASN Figural PNG - Analogi #63"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-64-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Pola transformasi: Bangun luar dan bangun dalam bertukar bentuk. Maka jawaban yang tepat adalah Gambar (A).",
+    "ref": "BintangCASN Figural PNG - Analogi #64"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-65-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Pola transformasi: Bangun berputar 45° dan warna isian bertukar. Maka jawaban yang tepat adalah Gambar (B).",
+    "ref": "BintangCASN Figural PNG - Analogi #65"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-66-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "C",
+    "exp": "Pola transformasi: Bangun luar tetap, bangun dalam bertambah 1 sisi. Maka jawaban yang tepat adalah Gambar (C).",
+    "ref": "BintangCASN Figural PNG - Analogi #66"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-67-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "D",
+    "exp": "Pola transformasi: Bangun luar bertambah 1 sisi, bangun dalam tetap. Maka jawaban yang tepat adalah Gambar (D).",
+    "ref": "BintangCASN Figural PNG - Analogi #67"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-68-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "E",
+    "exp": "Pola transformasi: Bangun luar dan bangun dalam bertukar bentuk. Maka jawaban yang tepat adalah Gambar (E).",
+    "ref": "BintangCASN Figural PNG - Analogi #68"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-69-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Pola transformasi: Bangun berputar 45° dan warna isian bertukar. Maka jawaban yang tepat adalah Gambar (A).",
+    "ref": "BintangCASN Figural PNG - Analogi #69"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan pasangan analogi gambar pada diagram di bawah ini. Tentukan gambar yang paling tepat menggantikan tanda tanya (?) sesuai pola transformasi pasangan pertama.",
+    "img": "/api/question-assets/figural-70-analogi.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Pola transformasi: Bangun luar tetap, bangun dalam bertambah 1 sisi. Maka jawaban yang tepat adalah Gambar (B).",
+    "ref": "BintangCASN Figural PNG - Analogi #70"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-71-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (B) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #71"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-72-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "D",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (D) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #72"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-73-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (A) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #73"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-74-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "C",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (C) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #74"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-75-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "E",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (E) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #75"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-76-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (B) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #76"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-77-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "D",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (D) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #77"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-78-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (A) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #78"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-79-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "C",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (C) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #79"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-80-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "E",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (E) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #80"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-81-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (B) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #81"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-82-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "D",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (D) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #82"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-83-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (A) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #83"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-84-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "C",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (C) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #84"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-85-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "E",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (E) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #85"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-86-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (B) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #86"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-87-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "D",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (D) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #87"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-88-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (A) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #88"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-89-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "C",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (C) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #89"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-90-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "E",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (E) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #90"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-91-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (B) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #91"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-92-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "D",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (D) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #92"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-93-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (A) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #93"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-94-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "C",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (C) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #94"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-95-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "E",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (E) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #95"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-96-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (B) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #96"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-97-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "D",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (D) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #97"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-98-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (A) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #98"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-99-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "C",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (C) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #99"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan kelima gambar (A) sampai (E) berikut. Empat gambar merupakan hasil rotasi dari bangun yang sama, sedangkan satu gambar berbeda (hasil pencerminan). Gambar manakah yang berbeda?",
+    "img": "/api/question-assets/figural-100-ketaksamaan.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "E",
+    "exp": "Empat gambar memiliki orientasi sisi kiri-kanan yang konsisten saat diputar, sedangkan Gambar (E) posisinya terbalik karena merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Ketidaksamaan #100"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-101-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "C",
+    "exp": "Jarum berputar +30° searah jarum jam di tiap langkah (mulai 0° → akhir 120°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (C).",
+    "ref": "BintangCASN Figural PNG - Serial #101"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-102-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "D",
+    "exp": "Jarum berputar +45° searah jarum jam di tiap langkah (mulai 30° → akhir 210°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (D).",
+    "ref": "BintangCASN Figural PNG - Serial #102"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-103-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "E",
+    "exp": "Jarum berputar +60° searah jarum jam di tiap langkah (mulai 60° → akhir 300°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (E).",
+    "ref": "BintangCASN Figural PNG - Serial #103"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-104-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Jarum berputar +90° searah jarum jam di tiap langkah (mulai 90° → akhir 90°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (A).",
+    "ref": "BintangCASN Figural PNG - Serial #104"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-105-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Jarum berputar 45° berlawanan arah jarum jam di tiap langkah (mulai 120° → akhir 300°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (B).",
+    "ref": "BintangCASN Figural PNG - Serial #105"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-106-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "C",
+    "exp": "Jarum berputar 60° berlawanan arah jarum jam di tiap langkah (mulai 150° → akhir 270°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (C).",
+    "ref": "BintangCASN Figural PNG - Serial #106"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-107-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "D",
+    "exp": "Jarum berputar 90° berlawanan arah jarum jam di tiap langkah (mulai 180° → akhir 180°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (D).",
+    "ref": "BintangCASN Figural PNG - Serial #107"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-108-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "E",
+    "exp": "Jarum berputar +30° searah jarum jam di tiap langkah (mulai 210° → akhir 330°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (E).",
+    "ref": "BintangCASN Figural PNG - Serial #108"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-109-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Jarum berputar +45° searah jarum jam di tiap langkah (mulai 240° → akhir 60°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (A).",
+    "ref": "BintangCASN Figural PNG - Serial #109"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-110-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Jarum berputar +60° searah jarum jam di tiap langkah (mulai 270° → akhir 150°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (B).",
+    "ref": "BintangCASN Figural PNG - Serial #110"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-111-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "C",
+    "exp": "Jarum berputar +90° searah jarum jam di tiap langkah (mulai 300° → akhir 300°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (C).",
+    "ref": "BintangCASN Figural PNG - Serial #111"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-112-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "D",
+    "exp": "Jarum berputar 45° berlawanan arah jarum jam di tiap langkah (mulai 330° → akhir 150°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (D).",
+    "ref": "BintangCASN Figural PNG - Serial #112"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-113-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "E",
+    "exp": "Jarum berputar 60° berlawanan arah jarum jam di tiap langkah (mulai 0° → akhir 120°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (E).",
+    "ref": "BintangCASN Figural PNG - Serial #113"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-114-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Jarum berputar 90° berlawanan arah jarum jam di tiap langkah (mulai 30° → akhir 30°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (A).",
+    "ref": "BintangCASN Figural PNG - Serial #114"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-115-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Jarum berputar +30° searah jarum jam di tiap langkah (mulai 60° → akhir 180°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (B).",
+    "ref": "BintangCASN Figural PNG - Serial #115"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-116-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "C",
+    "exp": "Jarum berputar +45° searah jarum jam di tiap langkah (mulai 90° → akhir 270°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (C).",
+    "ref": "BintangCASN Figural PNG - Serial #116"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-117-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "D",
+    "exp": "Jarum berputar +60° searah jarum jam di tiap langkah (mulai 120° → akhir 0°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (D).",
+    "ref": "BintangCASN Figural PNG - Serial #117"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-118-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "E",
+    "exp": "Jarum berputar +90° searah jarum jam di tiap langkah (mulai 150° → akhir 150°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (E).",
+    "ref": "BintangCASN Figural PNG - Serial #118"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-119-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Jarum berputar 45° berlawanan arah jarum jam di tiap langkah (mulai 180° → akhir 0°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (A).",
+    "ref": "BintangCASN Figural PNG - Serial #119"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-120-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Jarum berputar 60° berlawanan arah jarum jam di tiap langkah (mulai 210° → akhir 330°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (B).",
+    "ref": "BintangCASN Figural PNG - Serial #120"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-121-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "C",
+    "exp": "Jarum berputar 90° berlawanan arah jarum jam di tiap langkah (mulai 240° → akhir 240°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (C).",
+    "ref": "BintangCASN Figural PNG - Serial #121"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-122-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "D",
+    "exp": "Jarum berputar +30° searah jarum jam di tiap langkah (mulai 270° → akhir 30°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (D).",
+    "ref": "BintangCASN Figural PNG - Serial #122"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-123-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "E",
+    "exp": "Jarum berputar +45° searah jarum jam di tiap langkah (mulai 300° → akhir 120°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (E).",
+    "ref": "BintangCASN Figural PNG - Serial #123"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-124-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Jarum berputar +60° searah jarum jam di tiap langkah (mulai 330° → akhir 210°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (A).",
+    "ref": "BintangCASN Figural PNG - Serial #124"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-125-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Jarum berputar +90° searah jarum jam di tiap langkah (mulai 0° → akhir 0°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (B).",
+    "ref": "BintangCASN Figural PNG - Serial #125"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-126-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "C",
+    "exp": "Jarum berputar 45° berlawanan arah jarum jam di tiap langkah (mulai 30° → akhir 210°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (C).",
+    "ref": "BintangCASN Figural PNG - Serial #126"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-127-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "D",
+    "exp": "Jarum berputar 60° berlawanan arah jarum jam di tiap langkah (mulai 60° → akhir 180°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (D).",
+    "ref": "BintangCASN Figural PNG - Serial #127"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-128-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "E",
+    "exp": "Jarum berputar 90° berlawanan arah jarum jam di tiap langkah (mulai 90° → akhir 90°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (E).",
+    "ref": "BintangCASN Figural PNG - Serial #128"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-129-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Jarum berputar +30° searah jarum jam di tiap langkah (mulai 120° → akhir 240°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (A).",
+    "ref": "BintangCASN Figural PNG - Serial #129"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "MEDIUM",
+    "q": "Perhatikan deret 4 gambar berikut secara berurutan dari kiri ke kanan. Gambar manakah yang paling tepat menempati posisi ke-5 (?)?",
+    "img": "/api/question-assets/figural-130-serial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Jarum berputar +45° searah jarum jam di tiap langkah (mulai 150° → akhir 330°) dan jumlah titik bertambah 1 hingga menjadi 5 titik. Jawaban: Gambar (B).",
+    "ref": "BintangCASN Figural PNG - Serial #130"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Dari lima pilihan (A)–(E), manakah bangun yang merupakan HASIL ROTASI murni (Same Shape, tanpa dicerminkan)?",
+    "img": "/api/question-assets/figural-131-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Target diputar 45° searah jarum jam tanpa pencerminan menghasilkan Gambar (A). Empat opsi lain merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Spasial #131"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Empat pilihan merupakan hasil rotasi dari bangun yang sama, sedangkan SATU pilihan adalah hasil PENCERMINAN (Mirror Image). Manakah Mirror Image tersebut?",
+    "img": "/api/question-assets/figural-132-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "D",
+    "exp": "Empat opsi mempertahankan orientasi kiri-kanan relatif terhadap kotak hitam (hanya diputar), sedangkan Gambar (D) arahnya terbalik karena dicerminkan.",
+    "ref": "BintangCASN Figural PNG - Spasial #132"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Dari lima pilihan (A)–(E), manakah bangun yang merupakan HASIL ROTASI murni (Same Shape, tanpa dicerminkan)?",
+    "img": "/api/question-assets/figural-133-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Target diputar 135° searah jarum jam tanpa pencerminan menghasilkan Gambar (B). Empat opsi lain merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Spasial #133"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Empat pilihan merupakan hasil rotasi dari bangun yang sama, sedangkan SATU pilihan adalah hasil PENCERMINAN (Mirror Image). Manakah Mirror Image tersebut?",
+    "img": "/api/question-assets/figural-134-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "E",
+    "exp": "Empat opsi mempertahankan orientasi kiri-kanan relatif terhadap kotak hitam (hanya diputar), sedangkan Gambar (E) arahnya terbalik karena dicerminkan.",
+    "ref": "BintangCASN Figural PNG - Spasial #134"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Dari lima pilihan (A)–(E), manakah bangun yang merupakan HASIL ROTASI murni (Same Shape, tanpa dicerminkan)?",
+    "img": "/api/question-assets/figural-135-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "C",
+    "exp": "Target diputar 270° searah jarum jam tanpa pencerminan menghasilkan Gambar (C). Empat opsi lain merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Spasial #135"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Empat pilihan merupakan hasil rotasi dari bangun yang sama, sedangkan SATU pilihan adalah hasil PENCERMINAN (Mirror Image). Manakah Mirror Image tersebut?",
+    "img": "/api/question-assets/figural-136-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Empat opsi mempertahankan orientasi kiri-kanan relatif terhadap kotak hitam (hanya diputar), sedangkan Gambar (A) arahnya terbalik karena dicerminkan.",
+    "ref": "BintangCASN Figural PNG - Spasial #136"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Dari lima pilihan (A)–(E), manakah bangun yang merupakan HASIL ROTASI murni (Same Shape, tanpa dicerminkan)?",
+    "img": "/api/question-assets/figural-137-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "D",
+    "exp": "Target diputar 90° searah jarum jam tanpa pencerminan menghasilkan Gambar (D). Empat opsi lain merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Spasial #137"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Empat pilihan merupakan hasil rotasi dari bangun yang sama, sedangkan SATU pilihan adalah hasil PENCERMINAN (Mirror Image). Manakah Mirror Image tersebut?",
+    "img": "/api/question-assets/figural-138-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Empat opsi mempertahankan orientasi kiri-kanan relatif terhadap kotak hitam (hanya diputar), sedangkan Gambar (B) arahnya terbalik karena dicerminkan.",
+    "ref": "BintangCASN Figural PNG - Spasial #138"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Dari lima pilihan (A)–(E), manakah bangun yang merupakan HASIL ROTASI murni (Same Shape, tanpa dicerminkan)?",
+    "img": "/api/question-assets/figural-139-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "E",
+    "exp": "Target diputar 180° searah jarum jam tanpa pencerminan menghasilkan Gambar (E). Empat opsi lain merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Spasial #139"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Empat pilihan merupakan hasil rotasi dari bangun yang sama, sedangkan SATU pilihan adalah hasil PENCERMINAN (Mirror Image). Manakah Mirror Image tersebut?",
+    "img": "/api/question-assets/figural-140-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "C",
+    "exp": "Empat opsi mempertahankan orientasi kiri-kanan relatif terhadap kotak hitam (hanya diputar), sedangkan Gambar (C) arahnya terbalik karena dicerminkan.",
+    "ref": "BintangCASN Figural PNG - Spasial #140"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Dari lima pilihan (A)–(E), manakah bangun yang merupakan HASIL ROTASI murni (Same Shape, tanpa dicerminkan)?",
+    "img": "/api/question-assets/figural-141-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Target diputar 45° searah jarum jam tanpa pencerminan menghasilkan Gambar (A). Empat opsi lain merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Spasial #141"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Empat pilihan merupakan hasil rotasi dari bangun yang sama, sedangkan SATU pilihan adalah hasil PENCERMINAN (Mirror Image). Manakah Mirror Image tersebut?",
+    "img": "/api/question-assets/figural-142-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "D",
+    "exp": "Empat opsi mempertahankan orientasi kiri-kanan relatif terhadap kotak hitam (hanya diputar), sedangkan Gambar (D) arahnya terbalik karena dicerminkan.",
+    "ref": "BintangCASN Figural PNG - Spasial #142"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Dari lima pilihan (A)–(E), manakah bangun yang merupakan HASIL ROTASI murni (Same Shape, tanpa dicerminkan)?",
+    "img": "/api/question-assets/figural-143-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Target diputar 135° searah jarum jam tanpa pencerminan menghasilkan Gambar (B). Empat opsi lain merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Spasial #143"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Empat pilihan merupakan hasil rotasi dari bangun yang sama, sedangkan SATU pilihan adalah hasil PENCERMINAN (Mirror Image). Manakah Mirror Image tersebut?",
+    "img": "/api/question-assets/figural-144-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "E",
+    "exp": "Empat opsi mempertahankan orientasi kiri-kanan relatif terhadap kotak hitam (hanya diputar), sedangkan Gambar (E) arahnya terbalik karena dicerminkan.",
+    "ref": "BintangCASN Figural PNG - Spasial #144"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Dari lima pilihan (A)–(E), manakah bangun yang merupakan HASIL ROTASI murni (Same Shape, tanpa dicerminkan)?",
+    "img": "/api/question-assets/figural-145-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "C",
+    "exp": "Target diputar 270° searah jarum jam tanpa pencerminan menghasilkan Gambar (C). Empat opsi lain merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Spasial #145"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Empat pilihan merupakan hasil rotasi dari bangun yang sama, sedangkan SATU pilihan adalah hasil PENCERMINAN (Mirror Image). Manakah Mirror Image tersebut?",
+    "img": "/api/question-assets/figural-146-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Empat opsi mempertahankan orientasi kiri-kanan relatif terhadap kotak hitam (hanya diputar), sedangkan Gambar (A) arahnya terbalik karena dicerminkan.",
+    "ref": "BintangCASN Figural PNG - Spasial #146"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Dari lima pilihan (A)–(E), manakah bangun yang merupakan HASIL ROTASI murni (Same Shape, tanpa dicerminkan)?",
+    "img": "/api/question-assets/figural-147-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "D",
+    "exp": "Target diputar 90° searah jarum jam tanpa pencerminan menghasilkan Gambar (D). Empat opsi lain merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Spasial #147"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Empat pilihan merupakan hasil rotasi dari bangun yang sama, sedangkan SATU pilihan adalah hasil PENCERMINAN (Mirror Image). Manakah Mirror Image tersebut?",
+    "img": "/api/question-assets/figural-148-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Empat opsi mempertahankan orientasi kiri-kanan relatif terhadap kotak hitam (hanya diputar), sedangkan Gambar (B) arahnya terbalik karena dicerminkan.",
+    "ref": "BintangCASN Figural PNG - Spasial #148"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Dari lima pilihan (A)–(E), manakah bangun yang merupakan HASIL ROTASI murni (Same Shape, tanpa dicerminkan)?",
+    "img": "/api/question-assets/figural-149-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "E",
+    "exp": "Target diputar 180° searah jarum jam tanpa pencerminan menghasilkan Gambar (E). Empat opsi lain merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Spasial #149"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Empat pilihan merupakan hasil rotasi dari bangun yang sama, sedangkan SATU pilihan adalah hasil PENCERMINAN (Mirror Image). Manakah Mirror Image tersebut?",
+    "img": "/api/question-assets/figural-150-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "C",
+    "exp": "Empat opsi mempertahankan orientasi kiri-kanan relatif terhadap kotak hitam (hanya diputar), sedangkan Gambar (C) arahnya terbalik karena dicerminkan.",
+    "ref": "BintangCASN Figural PNG - Spasial #150"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Dari lima pilihan (A)–(E), manakah bangun yang merupakan HASIL ROTASI murni (Same Shape, tanpa dicerminkan)?",
+    "img": "/api/question-assets/figural-151-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Target diputar 45° searah jarum jam tanpa pencerminan menghasilkan Gambar (A). Empat opsi lain merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Spasial #151"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Empat pilihan merupakan hasil rotasi dari bangun yang sama, sedangkan SATU pilihan adalah hasil PENCERMINAN (Mirror Image). Manakah Mirror Image tersebut?",
+    "img": "/api/question-assets/figural-152-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "D",
+    "exp": "Empat opsi mempertahankan orientasi kiri-kanan relatif terhadap kotak hitam (hanya diputar), sedangkan Gambar (D) arahnya terbalik karena dicerminkan.",
+    "ref": "BintangCASN Figural PNG - Spasial #152"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Dari lima pilihan (A)–(E), manakah bangun yang merupakan HASIL ROTASI murni (Same Shape, tanpa dicerminkan)?",
+    "img": "/api/question-assets/figural-153-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Target diputar 135° searah jarum jam tanpa pencerminan menghasilkan Gambar (B). Empat opsi lain merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Spasial #153"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Empat pilihan merupakan hasil rotasi dari bangun yang sama, sedangkan SATU pilihan adalah hasil PENCERMINAN (Mirror Image). Manakah Mirror Image tersebut?",
+    "img": "/api/question-assets/figural-154-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "E",
+    "exp": "Empat opsi mempertahankan orientasi kiri-kanan relatif terhadap kotak hitam (hanya diputar), sedangkan Gambar (E) arahnya terbalik karena dicerminkan.",
+    "ref": "BintangCASN Figural PNG - Spasial #154"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Dari lima pilihan (A)–(E), manakah bangun yang merupakan HASIL ROTASI murni (Same Shape, tanpa dicerminkan)?",
+    "img": "/api/question-assets/figural-155-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "C",
+    "exp": "Target diputar 270° searah jarum jam tanpa pencerminan menghasilkan Gambar (C). Empat opsi lain merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Spasial #155"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Empat pilihan merupakan hasil rotasi dari bangun yang sama, sedangkan SATU pilihan adalah hasil PENCERMINAN (Mirror Image). Manakah Mirror Image tersebut?",
+    "img": "/api/question-assets/figural-156-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Empat opsi mempertahankan orientasi kiri-kanan relatif terhadap kotak hitam (hanya diputar), sedangkan Gambar (A) arahnya terbalik karena dicerminkan.",
+    "ref": "BintangCASN Figural PNG - Spasial #156"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Dari lima pilihan (A)–(E), manakah bangun yang merupakan HASIL ROTASI murni (Same Shape, tanpa dicerminkan)?",
+    "img": "/api/question-assets/figural-157-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "D",
+    "exp": "Target diputar 90° searah jarum jam tanpa pencerminan menghasilkan Gambar (D). Empat opsi lain merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Spasial #157"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Empat pilihan merupakan hasil rotasi dari bangun yang sama, sedangkan SATU pilihan adalah hasil PENCERMINAN (Mirror Image). Manakah Mirror Image tersebut?",
+    "img": "/api/question-assets/figural-158-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Empat opsi mempertahankan orientasi kiri-kanan relatif terhadap kotak hitam (hanya diputar), sedangkan Gambar (B) arahnya terbalik karena dicerminkan.",
+    "ref": "BintangCASN Figural PNG - Spasial #158"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Dari lima pilihan (A)–(E), manakah bangun yang merupakan HASIL ROTASI murni (Same Shape, tanpa dicerminkan)?",
+    "img": "/api/question-assets/figural-159-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "E",
+    "exp": "Target diputar 180° searah jarum jam tanpa pencerminan menghasilkan Gambar (E). Empat opsi lain merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Spasial #159"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Empat pilihan merupakan hasil rotasi dari bangun yang sama, sedangkan SATU pilihan adalah hasil PENCERMINAN (Mirror Image). Manakah Mirror Image tersebut?",
+    "img": "/api/question-assets/figural-160-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "C",
+    "exp": "Empat opsi mempertahankan orientasi kiri-kanan relatif terhadap kotak hitam (hanya diputar), sedangkan Gambar (C) arahnya terbalik karena dicerminkan.",
+    "ref": "BintangCASN Figural PNG - Spasial #160"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Dari lima pilihan (A)–(E), manakah bangun yang merupakan HASIL ROTASI murni (Same Shape, tanpa dicerminkan)?",
+    "img": "/api/question-assets/figural-161-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Target diputar 45° searah jarum jam tanpa pencerminan menghasilkan Gambar (A). Empat opsi lain merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Spasial #161"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Empat pilihan merupakan hasil rotasi dari bangun yang sama, sedangkan SATU pilihan adalah hasil PENCERMINAN (Mirror Image). Manakah Mirror Image tersebut?",
+    "img": "/api/question-assets/figural-162-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "D",
+    "exp": "Empat opsi mempertahankan orientasi kiri-kanan relatif terhadap kotak hitam (hanya diputar), sedangkan Gambar (D) arahnya terbalik karena dicerminkan.",
+    "ref": "BintangCASN Figural PNG - Spasial #162"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Dari lima pilihan (A)–(E), manakah bangun yang merupakan HASIL ROTASI murni (Same Shape, tanpa dicerminkan)?",
+    "img": "/api/question-assets/figural-163-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Target diputar 135° searah jarum jam tanpa pencerminan menghasilkan Gambar (B). Empat opsi lain merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Spasial #163"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Empat pilihan merupakan hasil rotasi dari bangun yang sama, sedangkan SATU pilihan adalah hasil PENCERMINAN (Mirror Image). Manakah Mirror Image tersebut?",
+    "img": "/api/question-assets/figural-164-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "E",
+    "exp": "Empat opsi mempertahankan orientasi kiri-kanan relatif terhadap kotak hitam (hanya diputar), sedangkan Gambar (E) arahnya terbalik karena dicerminkan.",
+    "ref": "BintangCASN Figural PNG - Spasial #164"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Dari lima pilihan (A)–(E), manakah bangun yang merupakan HASIL ROTASI murni (Same Shape, tanpa dicerminkan)?",
+    "img": "/api/question-assets/figural-165-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "C",
+    "exp": "Target diputar 270° searah jarum jam tanpa pencerminan menghasilkan Gambar (C). Empat opsi lain merupakan hasil pencerminan.",
+    "ref": "BintangCASN Figural PNG - Spasial #165"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan bentuk Target di kiri atas. Empat pilihan merupakan hasil rotasi dari bangun yang sama, sedangkan SATU pilihan adalah hasil PENCERMINAN (Mirror Image). Manakah Mirror Image tersebut?",
+    "img": "/api/question-assets/figural-166-spasial.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Empat opsi mempertahankan orientasi kiri-kanan relatif terhadap kotak hitam (hanya diputar), sedangkan Gambar (A) arahnya terbalik karena dicerminkan.",
+    "ref": "BintangCASN Figural PNG - Spasial #166"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan matriks figural 3×3 berikut ini. Tentukan gambar yang paling tepat mengisi sel kanan bawah yang bertanda (?).",
+    "img": "/api/question-assets/figural-167-matriks.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Setiap baris dan kolom memuat tepat tiga bentuk luar berbeda dan tiga pola isi berbeda. Sel kanan bawah membutuhkan bentuk Segitiga dengan isi Kosong, yaitu Gambar (A).",
+    "ref": "BintangCASN Figural PNG - Matriks #167"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan matriks figural 3×3 berikut ini. Tentukan gambar yang paling tepat mengisi sel kanan bawah yang bertanda (?).",
+    "img": "/api/question-assets/figural-168-matriks.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Setiap baris dan kolom memuat tepat tiga bentuk luar berbeda dan tiga pola isi berbeda. Sel kanan bawah membutuhkan bentuk Lingkaran dengan isi Garis Vertikal, yaitu Gambar (B).",
+    "ref": "BintangCASN Figural PNG - Matriks #168"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan matriks figural 3×3 berikut ini. Tentukan gambar yang paling tepat mengisi sel kanan bawah yang bertanda (?).",
+    "img": "/api/question-assets/figural-169-matriks.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "C",
+    "exp": "Setiap baris dan kolom memuat tepat tiga bentuk luar berbeda dan tiga pola isi berbeda. Sel kanan bawah membutuhkan bentuk Persegi dengan isi Silang, yaitu Gambar (C).",
+    "ref": "BintangCASN Figural PNG - Matriks #169"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan matriks figural 3×3 berikut ini. Tentukan gambar yang paling tepat mengisi sel kanan bawah yang bertanda (?).",
+    "img": "/api/question-assets/figural-170-matriks.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "D",
+    "exp": "Setiap baris dan kolom memuat tepat tiga bentuk luar berbeda dan tiga pola isi berbeda. Sel kanan bawah membutuhkan bentuk Segitiga dengan isi Kosong, yaitu Gambar (D).",
+    "ref": "BintangCASN Figural PNG - Matriks #170"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan matriks figural 3×3 berikut ini. Tentukan gambar yang paling tepat mengisi sel kanan bawah yang bertanda (?).",
+    "img": "/api/question-assets/figural-171-matriks.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "E",
+    "exp": "Setiap baris dan kolom memuat tepat tiga bentuk luar berbeda dan tiga pola isi berbeda. Sel kanan bawah membutuhkan bentuk Lingkaran dengan isi Garis Vertikal, yaitu Gambar (E).",
+    "ref": "BintangCASN Figural PNG - Matriks #171"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan matriks figural 3×3 berikut ini. Tentukan gambar yang paling tepat mengisi sel kanan bawah yang bertanda (?).",
+    "img": "/api/question-assets/figural-172-matriks.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Setiap baris dan kolom memuat tepat tiga bentuk luar berbeda dan tiga pola isi berbeda. Sel kanan bawah membutuhkan bentuk Persegi dengan isi Silang, yaitu Gambar (A).",
+    "ref": "BintangCASN Figural PNG - Matriks #172"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan matriks figural 3×3 berikut ini. Tentukan gambar yang paling tepat mengisi sel kanan bawah yang bertanda (?).",
+    "img": "/api/question-assets/figural-173-matriks.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Setiap baris dan kolom memuat tepat tiga bentuk luar berbeda dan tiga pola isi berbeda. Sel kanan bawah membutuhkan bentuk Segitiga dengan isi Kosong, yaitu Gambar (B).",
+    "ref": "BintangCASN Figural PNG - Matriks #173"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan matriks figural 3×3 berikut ini. Tentukan gambar yang paling tepat mengisi sel kanan bawah yang bertanda (?).",
+    "img": "/api/question-assets/figural-174-matriks.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "C",
+    "exp": "Setiap baris dan kolom memuat tepat tiga bentuk luar berbeda dan tiga pola isi berbeda. Sel kanan bawah membutuhkan bentuk Lingkaran dengan isi Garis Vertikal, yaitu Gambar (C).",
+    "ref": "BintangCASN Figural PNG - Matriks #174"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan matriks figural 3×3 berikut ini. Tentukan gambar yang paling tepat mengisi sel kanan bawah yang bertanda (?).",
+    "img": "/api/question-assets/figural-175-matriks.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "D",
+    "exp": "Setiap baris dan kolom memuat tepat tiga bentuk luar berbeda dan tiga pola isi berbeda. Sel kanan bawah membutuhkan bentuk Persegi dengan isi Silang, yaitu Gambar (D).",
+    "ref": "BintangCASN Figural PNG - Matriks #175"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan matriks figural 3×3 berikut ini. Tentukan gambar yang paling tepat mengisi sel kanan bawah yang bertanda (?).",
+    "img": "/api/question-assets/figural-176-matriks.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "E",
+    "exp": "Setiap baris dan kolom memuat tepat tiga bentuk luar berbeda dan tiga pola isi berbeda. Sel kanan bawah membutuhkan bentuk Segitiga dengan isi Kosong, yaitu Gambar (E).",
+    "ref": "BintangCASN Figural PNG - Matriks #176"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan matriks figural 3×3 berikut ini. Tentukan gambar yang paling tepat mengisi sel kanan bawah yang bertanda (?).",
+    "img": "/api/question-assets/figural-177-matriks.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Setiap baris dan kolom memuat tepat tiga bentuk luar berbeda dan tiga pola isi berbeda. Sel kanan bawah membutuhkan bentuk Lingkaran dengan isi Garis Vertikal, yaitu Gambar (A).",
+    "ref": "BintangCASN Figural PNG - Matriks #177"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan matriks figural 3×3 berikut ini. Tentukan gambar yang paling tepat mengisi sel kanan bawah yang bertanda (?).",
+    "img": "/api/question-assets/figural-178-matriks.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "B",
+    "exp": "Setiap baris dan kolom memuat tepat tiga bentuk luar berbeda dan tiga pola isi berbeda. Sel kanan bawah membutuhkan bentuk Persegi dengan isi Silang, yaitu Gambar (B).",
+    "ref": "BintangCASN Figural PNG - Matriks #178"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan matriks figural 3×3 berikut ini. Tentukan gambar yang paling tepat mengisi sel kanan bawah yang bertanda (?).",
+    "img": "/api/question-assets/figural-179-matriks.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "C",
+    "exp": "Setiap baris dan kolom memuat tepat tiga bentuk luar berbeda dan tiga pola isi berbeda. Sel kanan bawah membutuhkan bentuk Segitiga dengan isi Kosong, yaitu Gambar (C).",
+    "ref": "BintangCASN Figural PNG - Matriks #179"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan matriks figural 3×3 berikut ini. Tentukan gambar yang paling tepat mengisi sel kanan bawah yang bertanda (?).",
+    "img": "/api/question-assets/figural-180-matriks.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "D",
+    "exp": "Setiap baris dan kolom memuat tepat tiga bentuk luar berbeda dan tiga pola isi berbeda. Sel kanan bawah membutuhkan bentuk Lingkaran dengan isi Garis Vertikal, yaitu Gambar (D).",
+    "ref": "BintangCASN Figural PNG - Matriks #180"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan matriks figural 3×3 berikut ini. Tentukan gambar yang paling tepat mengisi sel kanan bawah yang bertanda (?).",
+    "img": "/api/question-assets/figural-181-matriks.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "E",
+    "exp": "Setiap baris dan kolom memuat tepat tiga bentuk luar berbeda dan tiga pola isi berbeda. Sel kanan bawah membutuhkan bentuk Persegi dengan isi Silang, yaitu Gambar (E).",
+    "ref": "BintangCASN Figural PNG - Matriks #181"
+  },
+  {
+    "sub": "Kemampuan Figural",
+    "diff": "HARD",
+    "q": "Perhatikan matriks figural 3×3 berikut ini. Tentukan gambar yang paling tepat mengisi sel kanan bawah yang bertanda (?).",
+    "img": "/api/question-assets/figural-182-matriks.png",
+    "opts": [
+      "Gambar (A)",
+      "Gambar (B)",
+      "Gambar (C)",
+      "Gambar (D)",
+      "Gambar (E)"
+    ],
+    "ans": "A",
+    "exp": "Setiap baris dan kolom memuat tepat tiga bentuk luar berbeda dan tiga pola isi berbeda. Sel kanan bawah membutuhkan bentuk Segitiga dengan isi Kosong, yaitu Gambar (A).",
+    "ref": "BintangCASN Figural PNG - Matriks #182"
+  },
+  {
+    "sub": "Kemampuan Numerik",
+    "diff": "MEDIUM",
+    "q": "Berdasarkan grafik batang realisasi layanan tahun 2022–2026 di bawah ini, berapakah rata-rata capaian per tahun selama lima tahun tersebut?",
+    "img": "/api/question-assets/chart-07-data.png",
+    "opts": [
+      "132 unit",
+      "120 unit",
+      "126 unit",
+      "138 unit",
+      "146 unit"
+    ],
+    "ans": "A",
+    "exp": "Total capaian = 100 + 130 + 110 + 150 + 170 = 660. Rata-rata 5 tahun = 660 / 5 = 132 unit.",
+    "ref": "BintangCASN Grafik PNG - Data #7"
+  },
+  {
+    "sub": "Kemampuan Numerik",
+    "diff": "MEDIUM",
+    "q": "Berdasarkan grafik batang realisasi layanan tahun 2022–2026 di bawah ini, berapakah rata-rata capaian per tahun selama lima tahun tersebut?",
+    "img": "/api/question-assets/chart-08-data.png",
+    "opts": [
+      "140 unit",
+      "152 unit",
+      "146 unit",
+      "158 unit",
+      "166 unit"
+    ],
+    "ans": "B",
+    "exp": "Total capaian = 120 + 150 + 130 + 170 + 190 = 760. Rata-rata 5 tahun = 760 / 5 = 152 unit.",
+    "ref": "BintangCASN Grafik PNG - Data #8"
+  },
+  {
+    "sub": "Kemampuan Numerik",
+    "diff": "MEDIUM",
+    "q": "Berdasarkan grafik batang realisasi layanan tahun 2022–2026 di bawah ini, berapakah rata-rata capaian per tahun selama lima tahun tersebut?",
+    "img": "/api/question-assets/chart-09-data.png",
+    "opts": [
+      "160 unit",
+      "166 unit",
+      "172 unit",
+      "178 unit",
+      "186 unit"
+    ],
+    "ans": "C",
+    "exp": "Total capaian = 140 + 170 + 150 + 190 + 210 = 860. Rata-rata 5 tahun = 860 / 5 = 172 unit.",
+    "ref": "BintangCASN Grafik PNG - Data #9"
+  },
+  {
+    "sub": "Kemampuan Numerik",
+    "diff": "MEDIUM",
+    "q": "Berdasarkan grafik batang realisasi layanan tahun 2022–2026 di bawah ini, berapakah rata-rata capaian per tahun selama lima tahun tersebut?",
+    "img": "/api/question-assets/chart-10-data.png",
+    "opts": [
+      "180 unit",
+      "186 unit",
+      "198 unit",
+      "192 unit",
+      "206 unit"
+    ],
+    "ans": "D",
+    "exp": "Total capaian = 160 + 190 + 170 + 210 + 230 = 960. Rata-rata 5 tahun = 960 / 5 = 192 unit.",
+    "ref": "BintangCASN Grafik PNG - Data #10"
+  },
+  {
+    "sub": "Kemampuan Numerik",
+    "diff": "MEDIUM",
+    "q": "Berdasarkan grafik batang realisasi layanan tahun 2022–2026 di bawah ini, berapakah rata-rata capaian per tahun selama lima tahun tersebut?",
+    "img": "/api/question-assets/chart-11-data.png",
+    "opts": [
+      "200 unit",
+      "206 unit",
+      "218 unit",
+      "226 unit",
+      "212 unit"
+    ],
+    "ans": "E",
+    "exp": "Total capaian = 180 + 210 + 190 + 230 + 250 = 1060. Rata-rata 5 tahun = 1060 / 5 = 212 unit.",
+    "ref": "BintangCASN Grafik PNG - Data #11"
+  },
+  {
+    "sub": "Kemampuan Numerik",
+    "diff": "MEDIUM",
+    "q": "Berdasarkan grafik batang realisasi layanan tahun 2022–2026 di bawah ini, berapakah rata-rata capaian per tahun selama lima tahun tersebut?",
+    "img": "/api/question-assets/chart-12-data.png",
+    "opts": [
+      "232 unit",
+      "220 unit",
+      "226 unit",
+      "238 unit",
+      "246 unit"
+    ],
+    "ans": "A",
+    "exp": "Total capaian = 200 + 230 + 210 + 250 + 270 = 1160. Rata-rata 5 tahun = 1160 / 5 = 232 unit.",
+    "ref": "BintangCASN Grafik PNG - Data #12"
+  },
+  {
+    "sub": "Kemampuan Numerik",
+    "diff": "MEDIUM",
+    "q": "Berdasarkan grafik batang realisasi layanan tahun 2022–2026 di bawah ini, berapakah rata-rata capaian per tahun selama lima tahun tersebut?",
+    "img": "/api/question-assets/chart-13-data.png",
+    "opts": [
+      "240 unit",
+      "252 unit",
+      "246 unit",
+      "258 unit",
+      "266 unit"
+    ],
+    "ans": "B",
+    "exp": "Total capaian = 220 + 250 + 230 + 270 + 290 = 1260. Rata-rata 5 tahun = 1260 / 5 = 252 unit.",
+    "ref": "BintangCASN Grafik PNG - Data #13"
+  },
+  {
+    "sub": "Kemampuan Numerik",
+    "diff": "MEDIUM",
+    "q": "Berdasarkan grafik batang realisasi layanan tahun 2022–2026 di bawah ini, berapakah rata-rata capaian per tahun selama lima tahun tersebut?",
+    "img": "/api/question-assets/chart-14-data.png",
+    "opts": [
+      "260 unit",
+      "266 unit",
+      "272 unit",
+      "278 unit",
+      "286 unit"
+    ],
+    "ans": "C",
+    "exp": "Total capaian = 240 + 270 + 250 + 290 + 310 = 1360. Rata-rata 5 tahun = 1360 / 5 = 272 unit.",
+    "ref": "BintangCASN Grafik PNG - Data #14"
+  },
+  {
+    "sub": "Kemampuan Numerik",
+    "diff": "MEDIUM",
+    "q": "Berdasarkan grafik batang realisasi layanan tahun 2022–2026 di bawah ini, berapakah rata-rata capaian per tahun selama lima tahun tersebut?",
+    "img": "/api/question-assets/chart-15-data.png",
+    "opts": [
+      "280 unit",
+      "286 unit",
+      "298 unit",
+      "292 unit",
+      "306 unit"
+    ],
+    "ans": "D",
+    "exp": "Total capaian = 260 + 290 + 270 + 310 + 330 = 1460. Rata-rata 5 tahun = 1460 / 5 = 292 unit.",
+    "ref": "BintangCASN Grafik PNG - Data #15"
+  },
+  {
+    "sub": "Kemampuan Numerik",
+    "diff": "MEDIUM",
+    "q": "Berdasarkan grafik batang realisasi layanan tahun 2022–2026 di bawah ini, berapakah rata-rata capaian per tahun selama lima tahun tersebut?",
+    "img": "/api/question-assets/chart-16-data.png",
+    "opts": [
+      "300 unit",
+      "306 unit",
+      "318 unit",
+      "326 unit",
+      "312 unit"
+    ],
+    "ans": "E",
+    "exp": "Total capaian = 280 + 310 + 290 + 330 + 350 = 1560. Rata-rata 5 tahun = 1560 / 5 = 312 unit.",
+    "ref": "BintangCASN Grafik PNG - Data #16"
+  },
+  {
+    "sub": "Kemampuan Numerik",
+    "diff": "MEDIUM",
+    "q": "Berdasarkan grafik batang realisasi layanan tahun 2022–2026 di bawah ini, berapakah rata-rata capaian per tahun selama lima tahun tersebut?",
+    "img": "/api/question-assets/chart-17-data.png",
+    "opts": [
+      "332 unit",
+      "320 unit",
+      "326 unit",
+      "338 unit",
+      "346 unit"
+    ],
+    "ans": "A",
+    "exp": "Total capaian = 300 + 330 + 310 + 350 + 370 = 1660. Rata-rata 5 tahun = 1660 / 5 = 332 unit.",
+    "ref": "BintangCASN Grafik PNG - Data #17"
+  },
+  {
+    "sub": "Kemampuan Numerik",
+    "diff": "MEDIUM",
+    "q": "Berdasarkan grafik batang realisasi layanan tahun 2022–2026 di bawah ini, berapakah rata-rata capaian per tahun selama lima tahun tersebut?",
+    "img": "/api/question-assets/chart-18-data.png",
+    "opts": [
+      "340 unit",
+      "352 unit",
+      "346 unit",
+      "358 unit",
+      "366 unit"
+    ],
+    "ans": "B",
+    "exp": "Total capaian = 320 + 350 + 330 + 370 + 390 = 1760. Rata-rata 5 tahun = 1760 / 5 = 352 unit.",
+    "ref": "BintangCASN Grafik PNG - Data #18"
   }
 ]
