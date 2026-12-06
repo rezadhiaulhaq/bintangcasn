@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 200" width="700" height="200" font-family="Arial, Helvetica, sans-serif">
+  <rect width="700" height="200" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="2"/>
+  <text x="20" y="28" font-size="14" font-weight="700" fill="#1e293b">Ketidaksamaan Figural: Pilih 1 gambar yang polanya berbeda (bukan hasil rotasi)</text>
+  
+    
+        <rect x="20" y="52" width="120" height="125" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+        <text x="30" y="74" font-size="14" font-weight="700" fill="#1e293b">(A)</text>
+        
+    <g transform="translate(80,122) rotate(0)">
+      <line x1="0" y1="24" x2="0" y2="-22" stroke="#0f172a" stroke-width="3.5" stroke-linecap="round"/>
+      <polygon points="0,-30 -8,-16 8,-16" fill="#0f172a"/>
+      <circle cx="-17" cy="0" r="6" fill="#2563eb"/>
+      <line x1="12" y1="-6" x2="18" y2="6" stroke="#dc2626" stroke-width="2.5"/>
+    </g>
+      
+        <rect x="154" y="52" width="120" height="125" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+        <text x="164" y="74" font-size="14" font-weight="700" fill="#1e293b">(B)</text>
+        
+    <g transform="translate(214,122) rotate(90)">
+      <line x1="0" y1="24" x2="0" y2="-22" stroke="#0f172a" stroke-width="3.5" stroke-linecap="round"/>
+      <polygon points="0,-30 -8,-16 8,-16" fill="#0f172a"/>
+      <circle cx="-17" cy="0" r="6" fill="#2563eb"/>
+      <line x1="12" y1="-6" x2="18" y2="6" stroke="#dc2626" stroke-width="2.5"/>
+    </g>
+      
+        <rect x="288" y="52" width="120" height="125" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+        <text x="298" y="74" font-size="14" font-weight="700" fill="#1e293b">(C)</text>
+        
+    <g transform="translate(348,122) rotate(180)">
+      <line x1="0" y1="24" x2="0" y2="-22" stroke="#0f172a" stroke-width="3.5" stroke-linecap="round"/>
+      <polygon points="0,-30 -8,-16 8,-16" fill="#0f172a"/>
+      <circle cx="-17" cy="0" r="6" fill="#2563eb"/>
+      <line x1="12" y1="-6" x2="18" y2="6" stroke="#dc2626" stroke-width="2.5"/>
+    </g>
+      
+        <rect x="422" y="52" width="120" height="125" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+        <text x="432" y="74" font-size="14" font-weight="700" fill="#1e293b">(D)</text>
+        
+    <g transform="translate(482,122) rotate(270)">
+      <line x1="0" y1="24" x2="0" y2="-22" stroke="#0f172a" stroke-width="3.5" stroke-linecap="round"/>
+      <polygon points="0,-30 -8,-16 8,-16" fill="#0f172a"/>
+      <circle cx="17" cy="0" r="6" fill="#2563eb"/>
+      <line x1="-18" y1="-6" x2="-12" y2="6" stroke="#dc2626" stroke-width="2.5"/>
+    </g>
+      
+        <rect x="556" y="52" width="120" height="125" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+        <text x="566" y="74" font-size="14" font-weight="700" fill="#1e293b">(E)</text>
+        
+    <g transform="translate(616,122) rotate(45)">
+      <line x1="0" y1="24" x2="0" y2="-22" stroke="#0f172a" stroke-width="3.5" stroke-linecap="round"/>
+      <polygon points="0,-30 -8,-16 8,-16" fill="#0f172a"/>
+      <circle cx="-17" cy="0" r="6" fill="#2563eb"/>
+      <line x1="12" y1="-6" x2="18" y2="6" stroke="#dc2626" stroke-width="2.5"/>
+    </g>
+      
+  
+</svg>

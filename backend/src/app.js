@@ -43,6 +43,7 @@ const apiLimiter = rateLimit({
 app.use('/api', apiLimiter);
 
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
+app.use('/api/question-assets', express.static(path.join(__dirname, 'assets/question-images'), { maxAge: '7d' }));
 
 app.get('/api/health', (req, res) => {
   res.json({ success: true, status: 'OK', serverNow: new Date().toISOString() });

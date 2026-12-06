@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 275" width="700" height="275" font-family="Arial, Helvetica, sans-serif">
+  <rect width="700" height="275" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="2"/>
+  <text x="20" y="28" font-size="14" font-weight="700" fill="#1e293b">Jaring-Jaring Kubus: Manakah kubus yang DAPAT dibentuk?</text>
+  
+    
+    <rect x="86" y="46" width="46" height="46" fill="#f8fafc" stroke="#0f172a" stroke-width="2"/>
+    <circle cx="109" cy="69" r="8" fill="#0f172a"/>
+    
+    <rect x="40" y="92" width="46" height="46" fill="#f8fafc" stroke="#0f172a" stroke-width="2"/>
+    <rect x="55" y="107" width="16" height="16" fill="none" stroke="#0f172a" stroke-width="2.5"/>
+    
+    <rect x="86" y="92" width="46" height="46" fill="#f8fafc" stroke="#0f172a" stroke-width="2"/>
+    <text x="102" y="122" font-size="22" font-weight="700" fill="#2563eb">+</text>
+    
+    <rect x="132" y="92" width="46" height="46" fill="#f8fafc" stroke="#0f172a" stroke-width="2"/>
+    <line x1="145" y1="125" x2="165" y2="105" stroke="#0f172a" stroke-width="3"/>
+    
+    <rect x="86" y="138" width="46" height="46" fill="#f8fafc" stroke="#0f172a" stroke-width="2"/>
+    <polygon points="109,151 99,169 119,169" fill="#dc2626"/>
+    
+    <rect x="86" y="184" width="46" height="46" fill="#f8fafc" stroke="#0f172a" stroke-width="2"/>
+    <circle cx="103" cy="207" r="4" fill="#0f172a"/><circle cx="115" cy="207" r="4" fill="#0f172a"/>
+  
+    <g transform="translate(275,105)">
+      <text x="-48" y="-32" font-size="13" font-weight="700" fill="#1e293b">(A)</text>
+      <polygon points="0,-36 34,-18 0,0 -34,-18" fill="#f8fafc" stroke="#0f172a" stroke-width="2"/>
+      <polygon points="-34,-18 0,0 0,38 -34,20" fill="#e2e8f0" stroke="#0f172a" stroke-width="2"/>
+      <polygon points="34,-18 0,0 0,38 34,20" fill="#f1f5f9" stroke="#0f172a" stroke-width="2"/>
+      <circle cx="0" cy="-18" r="8" fill="#0f172a"/>
+      <polygon points="-17,0 -27,18 -7,18" fill="#dc2626"/>
+      <rect x="9" y="2" width="16" height="16" fill="none" stroke="#0f172a" stroke-width="2.5"/>
+    </g>
+    <g transform="translate(415,105)">
+      <text x="-48" y="-32" font-size="13" font-weight="700" fill="#1e293b">(B)</text>
+      <polygon points="0,-36 34,-18 0,0 -34,-18" fill="#f8fafc" stroke="#0f172a" stroke-width="2"/>
+      <polygon points="-34,-18 0,0 0,38 -34,20" fill="#e2e8f0" stroke="#0f172a" stroke-width="2"/>
+      <polygon points="34,-18 0,0 0,38 34,20" fill="#f1f5f9" stroke="#0f172a" stroke-width="2"/>
+      <rect x="-8" y="-26" width="16" height="16" fill="none" stroke="#0f172a" stroke-width="2.5"/>
+      <line x1="-27" y1="20" x2="-7" y2="0" stroke="#0f172a" stroke-width="3"/>
+      <text x="10" y="17" font-size="22" font-weight="700" fill="#2563eb">+</text>
+    </g>
+    <g transform="translate(555,105)">
+      <text x="-48" y="-32" font-size="13" font-weight="700" fill="#1e293b">(C)</text>
+      <polygon points="0,-36 34,-18 0,0 -34,-18" fill="#f8fafc" stroke="#0f172a" stroke-width="2"/>
+      <polygon points="-34,-18 0,0 0,38 -34,20" fill="#e2e8f0" stroke="#0f172a" stroke-width="2"/>
+      <polygon points="34,-18 0,0 0,38 34,20" fill="#f1f5f9" stroke="#0f172a" stroke-width="2"/>
+      <text x="-7" y="-11" font-size="22" font-weight="700" fill="#2563eb">+</text>
+      <circle cx="-23" cy="10" r="4" fill="#0f172a"/><circle cx="-11" cy="10" r="4" fill="#0f172a"/>
+      <circle cx="17" cy="10" r="8" fill="#0f172a"/>
+    </g>
+    <g transform="translate(345,215)">
+      <text x="-48" y="-32" font-size="13" font-weight="700" fill="#1e293b">(D)</text>
+      <polygon points="0,-36 34,-18 0,0 -34,-18" fill="#f8fafc" stroke="#0f172a" stroke-width="2"/>
+      <polygon points="-34,-18 0,0 0,38 -34,20" fill="#e2e8f0" stroke="#0f172a" stroke-width="2"/>
+      <polygon points="34,-18 0,0 0,38 34,20" fill="#f1f5f9" stroke="#0f172a" stroke-width="2"/>
+      <circle cx="0" cy="-18" r="8" fill="#0f172a"/>
+      <line x1="-27" y1="20" x2="-7" y2="0" stroke="#0f172a" stroke-width="3"/>
+      <polygon points="17,0 7,18 27,18" fill="#dc2626"/>
+    </g>
+    <g transform="translate(495,215)">
+      <text x="-48" y="-32" font-size="13" font-weight="700" fill="#1e293b">(E)</text>
+      <polygon points="0,-36 34,-18 0,0 -34,-18" fill="#f8fafc" stroke="#0f172a" stroke-width="2"/>
+      <polygon points="-34,-18 0,0 0,38 -34,20" fill="#e2e8f0" stroke="#0f172a" stroke-width="2"/>
+      <polygon points="34,-18 0,0 0,38 34,20" fill="#f1f5f9" stroke="#0f172a" stroke-width="2"/>
+      <circle cx="0" cy="-18" r="8" fill="#0f172a"/>
+      <rect x="-25" y="2" width="16" height="16" fill="none" stroke="#0f172a" stroke-width="2.5"/>
+      <text x="10" y="17" font-size="22" font-weight="700" fill="#2563eb">+</text>
+    </g>
+</svg>

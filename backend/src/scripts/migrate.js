@@ -196,6 +196,17 @@ async function migrate() {
       await sequelize.query('INSERT IGNORE INTO schema_migrations (version) VALUES (?)', { replacements: [ver] });
     }
 
+    const [hotsApplied] = await sequelize.query(
+      "SELECT version FROM schema_migrations WHERE version = '004_hots_and_figural_questions' LIMIT 1"
+    );
+    if (!hotsApplied || hotsApplied.length === 0) {
+      const { seedHotsQuestions } = require('./seedHotsQuestions');
+      await seedHotsQuestions();
+      await sequelize.query(
+        "INSERT IGNORE INTO schema_migrations (version) VALUES ('004_hots_and_figural_questions')"
+      );
+    }
+
     console.log('Migration completed successfully (all tables, CASN categories, and version ledger verified).');
     process.exit(0);
   } catch (err) {
