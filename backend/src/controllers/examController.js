@@ -183,9 +183,26 @@ async function startOrResumeExam(req, res) {
       }
       // Rotate exam_token on resume so older tabs/devices are invalidated
       if (attempt) {
+        const startedMs = new Date(attempt.started_at).getTime();
+        const isFlexOrOverride =
+          batch.schedule_mode === 'FLEXIBLE' ||
+          (batch.exam_status === 'ONGOING' && (startedMs < startDt.getTime() || startedMs > endDt.getTime()));
+        const expectedEndAt = isFlexOrOverride
+          ? new Date(startedMs + batch.duration_minutes * 60 * 1000)
+          : endDt;
+        const nextServerEndAt =
+          new Date(attempt.server_end_at).getTime() > expectedEndAt.getTime() + 60000
+            ? expectedEndAt
+            : attempt.server_end_at;
+
         const rotatedToken = crypto.randomBytes(32).toString('hex');
         await attempt.update(
-          { exam_token: rotatedToken, last_heartbeat_at: now, connection_status: 'ONLINE' },
+          {
+            exam_token: rotatedToken,
+            last_heartbeat_at: now,
+            connection_status: 'ONLINE',
+            server_end_at: nextServerEndAt,
+          },
           { transaction: tx }
         );
         await tx.commit();

@@ -278,11 +278,24 @@ async function registerForBatch({
       throw err;
     }
 
-    if (batch.exam_status === 'CANCELLED' || batch.exam_status === 'COMPLETED') {
+    if (batch.exam_status === 'CANCELLED' || batch.exam_status === 'COMPLETED' || batch.registration_status === 'CLOSED') {
       await tx.rollback();
       const err = new Error('Batch ini sudah tidak menerima pendaftaran.');
       err.statusCode = 400;
       throw err;
+    }
+
+    const isTestingBatch =
+      batch.schedule_mode === 'FLEXIBLE' &&
+      String(batch.name || '').toLowerCase().includes('testing');
+    if (batch.schedule_mode !== 'FLEXIBLE' && !isTestingBatch && batch.exam_date && batch.start_time) {
+      const startDt = new Date(`${batch.exam_date}T${batch.start_time}+07:00`);
+      if (new Date() >= startDt) {
+        await tx.rollback();
+        const err = new Error('Pendaftaran ditutup karena waktu mulai ujian untuk batch ini sudah lewat.');
+        err.statusCode = 400;
+        throw err;
+      }
     }
 
     // Check existing active registration for same user & batch

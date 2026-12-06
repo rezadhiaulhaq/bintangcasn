@@ -150,10 +150,14 @@ export default function BatchSchedulePage() {
       setTimeout(() => navigate('/dashboard', { replace: true }), 900);
     } catch (err) {
       const suggested = err.response?.data?.suggestedBatch;
+      const errText = err.response?.data?.message || 'Gagal mendaftar batch.';
+      const isInfo =
+        err.response?.status === 409 ||
+        /menunggu verifikasi|menunggu pembayaran|sudah terdaftar/i.test(errText);
       setRegModal(null);
       setMsg({
-        type: 'error',
-        text: err.response?.data?.message || 'Gagal mendaftar batch.',
+        type: isInfo ? 'info' : 'error',
+        text: errText,
         suggested,
       });
     } finally {
@@ -223,6 +227,14 @@ export default function BatchSchedulePage() {
     .map((b) => b.exam_date)
     .filter(Boolean);
 
+  const isBatchStartPassed = (b) => {
+    if (!b || b.schedule_mode === 'FLEXIBLE') return false;
+    const isTesting = String(b.name || '').toLowerCase().includes('testing');
+    if (isTesting || !b.exam_date || !b.start_time) return false;
+    const startMs = new Date(`${b.exam_date}T${b.start_time}+07:00`).getTime();
+    return startMs > 0 && Date.now() >= startMs;
+  };
+
   const filteredBatches = batches.filter((b) => {
     const myReg = regByBatchId.get(b.id);
     const isUserFinished = Boolean(myReg?.attempt?.result);
@@ -232,9 +244,9 @@ export default function BatchSchedulePage() {
     if (viewFilter === 'UNFINISHED') return isUserUnfinished;
     if (viewFilter === 'COMPLETED') return isUserFinished;
     if (selectedDate) {
-      return ['OPEN', 'FULL'].includes(b.registration_status) || isUserFinished || isUserUnfinished;
+      return (['OPEN', 'FULL'].includes(b.registration_status) && !isBatchStartPassed(b)) || isUserFinished || isUserUnfinished;
     }
-    return (!b.exam_date || b.exam_date >= todayStr) && ['OPEN', 'FULL'].includes(b.registration_status);
+    return (!b.exam_date || b.exam_date >= todayStr) && ['OPEN', 'FULL'].includes(b.registration_status) && (!isBatchStartPassed(b) || isUserUnfinished);
   });
 
   const isRegBeforeSchedule = (reg, batchObj = reg?.batch) => {
@@ -386,13 +398,32 @@ export default function BatchSchedulePage() {
         </div>
 
         {msg && (
-          <div className={`p-4 rounded-2xl border text-sm ${msg.type === 'success' ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#15803D]' : 'bg-[#FEE2E2] border-[#FECACA] text-[#B91C1C]'}`}>
-            <p className="font-semibold">{msg.text}</p>
-            {msg.suggested && (
-              <p className="mt-1 text-xs font-bold">
-                Saran batch tersedia berikutnya: {msg.suggested.name} ({msg.suggested.exam_date}, {formatTimeShort(msg.suggested.start_time)})
-              </p>
-            )}
+          <div
+            role="alert"
+            className={`fixed top-20 right-4 z-50 max-w-md w-[calc(100%-2rem)] p-4 rounded-2xl border shadow-xl flex items-start justify-between gap-3 text-sm ${
+              msg.type === 'success'
+                ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#15803D]'
+                : msg.type === 'info'
+                  ? 'bg-[#EFF6FF] border-[#93C5FD] text-[#1E40AF]'
+                  : 'bg-[#FEE2E2] border-[#FECACA] text-[#B91C1C]'
+            }`}
+          >
+            <div className="space-y-1">
+              <p className="font-semibold">{msg.text}</p>
+              {msg.suggested && (
+                <p className="mt-1 text-xs font-bold">
+                  Saran batch tersedia berikutnya: {msg.suggested.name} ({msg.suggested.exam_date}, {formatTimeShort(msg.suggested.start_time)})
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setMsg(null)}
+              aria-label="Tutup notifikasi"
+              className="shrink-0 w-7 h-7 rounded-full inline-flex items-center justify-center hover:bg-black/10 transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
         )}
 
@@ -441,7 +472,8 @@ export default function BatchSchedulePage() {
                 const isPendingPay = myReg?.status === 'RESERVED';
                 const isClosed = b.registration_status === 'CLOSED' || b.exam_status === 'COMPLETED';
                 const isFull = remaining === 0 || b.registration_status === 'FULL';
-                const isUnavailable = !myReg && (isFull || isClosed);
+                const isPassedStart = isBatchStartPassed(b);
+                const isUnavailable = !myReg && (isFull || isClosed || isPassedStart);
                 const isFree = Boolean(b.is_free || b.period?.is_free);
                 const batchPrice = isFree ? 0 : (b.price ?? b.period?.price ?? 25000);
                 const seatInfo = getSeatBadge(remaining);
@@ -571,7 +603,7 @@ export default function BatchSchedulePage() {
                                 : 'bg-[#2563EB] text-white hover:bg-[#1D4ED8]'
                             }`}
                           >
-                            {isClosed ? 'Sesi Berakhir' : isFull ? 'Kuota Penuh' : 'Daftar Batch'}
+                            {isClosed ? 'Sesi Berakhir' : isPassedStart ? 'Jadwal Lewat' : isFull ? 'Kuota Penuh' : 'Daftar Batch'}
                           </button>
                         </div>
                       )}

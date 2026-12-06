@@ -378,7 +378,62 @@ async function updatePeriod(req, res) {
   try {
     const period = await ExamPeriod.findByPk(req.params.id);
     if (!period) return res.status(404).json({ success: false, message: 'Periode tidak ditemukan.' });
+    const prevDur = period.duration_minutes;
     await period.update(req.body);
+
+    if (req.body.duration_minutes !== undefined && Number(req.body.duration_minutes) !== prevDur) {
+      const nextDur = Math.max(1, Number(req.body.duration_minutes));
+      const io = req.app.get('io');
+      const activeBatches = await ExamBatch.findAll({
+        where: { period_id: period.id, exam_status: { [Op.in]: ['SCHEDULED', 'ONGOING'] } },
+      });
+      for (const b of activeBatches) {
+        const startDt = new Date(`${b.exam_date}T${b.start_time}+07:00`);
+        const nextEndDt = new Date(startDt.getTime() + nextDur * 60 * 1000);
+        const [hh, mm] = String(b.start_time).split(':').map(Number);
+        const totalM = (hh * 60 + mm + nextDur) % (24 * 60);
+        const nextEndTime = `${String(Math.floor(totalM / 60)).padStart(2, '0')}:${String(totalM % 60).padStart(2, '0')}:00`;
+        await b.update({ duration_minutes: nextDur, end_time: nextEndTime });
+
+        const openAttempts = await ExamAttempt.findAll({
+          where: { batch_id: b.id, status: 'IN_PROGRESS' },
+        });
+        for (const att of openAttempts) {
+          const startedMs = new Date(att.started_at).getTime();
+          const isFlexOrOverride =
+            b.schedule_mode === 'FLEXIBLE' ||
+            (b.exam_status === 'ONGOING' && (startedMs < startDt.getTime() || startedMs > nextEndDt.getTime()));
+          const attEnd = isFlexOrOverride ? new Date(startedMs + nextDur * 60 * 1000) : nextEndDt;
+          await att.update({ server_end_at: attEnd });
+          if (io) {
+            io.emit('exam:time_updated', {
+              attemptId: att.id,
+              batchId: b.id,
+              serverEndAt: attEnd.toISOString(),
+              durationMinutes: nextDur,
+            });
+          }
+        }
+        if (io) {
+          io.emit('batch:updated', {
+            batchId: b.id,
+            name: b.name,
+            exam_date: b.exam_date,
+            start_time: b.start_time,
+            end_time: nextEndTime,
+            duration_minutes: nextDur,
+            schedule_mode: b.schedule_mode,
+            is_free: b.is_free,
+            price: b.price,
+            registered_count: b.registered_count,
+            max_participants: b.max_participants,
+            registration_status: b.registration_status,
+            exam_status: b.exam_status,
+          });
+        }
+      }
+    }
+
     return res.json({ success: true, message: 'Periode diperbarui.', data: period });
   } catch (err) {
     return res.status(500).json({ success: false, message: 'Gagal memperbarui periode.' });
