@@ -207,6 +207,30 @@ async function migrate() {
       );
     }
 
+    const [prefixCleaned] = await sequelize.query(
+      "SELECT version FROM schema_migrations WHERE version = '008_strip_question_prefixes' LIMIT 1"
+    );
+    if (!prefixCleaned || prefixCleaned.length === 0) {
+      const { Op } = require('sequelize');
+      const { Question } = require('../models');
+      const prefixed = await Question.findAll({
+        where: { question_text: { [Op.like]: '[%' } },
+        attributes: ['id', 'question_text'],
+      });
+      let cleanedCount = 0;
+      const prefixRe = /^\[(?:Bank\s+TWK|Situasi\s+TKP|Seri|Studi\s+Kasus)[^\]]*\]\s*/i;
+      for (const q of prefixed) {
+        if (prefixRe.test(q.question_text)) {
+          await q.update({ question_text: q.question_text.replace(prefixRe, '').trim() });
+          cleanedCount++;
+        }
+      }
+      console.log(`Stripped bracket prefixes from ${cleanedCount} legacy questions.`);
+      await sequelize.query(
+        "INSERT IGNORE INTO schema_migrations (version) VALUES ('008_strip_question_prefixes')"
+      );
+    }
+
     console.log('Migration completed successfully (all tables, CASN categories, and version ledger verified).');
     process.exit(0);
   } catch (err) {
