@@ -355,6 +355,42 @@ async function sendAdminPaymentNotificationEmail({
   });
 }
 
+async function sendExamTokenEmail(user, batch, registration) {
+  const startTime = String(batch.start_time || '').slice(0, 5);
+  const endTime = String(batch.end_time || '').slice(0, 5);
+  const dashboardUrl = `${env.appUrl}/dashboard`;
+
+  return sendMail({
+    to: user.email,
+    subject: `Token & Kode Akses Ujian (${batch.name}) - Bintang CASN`,
+    title: 'Kredensial Ruang Ujian CAT Anda',
+    bodyHtml: `
+      <p>Halo <strong>${escapeHtml(user.full_name)}</strong>,</p>
+      <p>Berikut adalah <strong>Token Peserta</strong> dan <strong>Kode Akses Batch</strong> untuk masuk ke ruang ujian CAT Bintang CASN:</p>
+
+      <div style="margin:18px 0; padding:16px 20px; background:#ffffff; border:1px solid #cbd5e1; border-radius:10px;">
+        <table style="width:100%; border-collapse:collapse; font-size:13px;">
+          <tr><td style="padding:5px 0; color:#64748b;">Batch Jadwal</td><td style="text-align:right; font-weight:700; color:#0f172a;">${escapeHtml(batch.name)}</td></tr>
+          <tr><td style="padding:5px 0; color:#64748b;">Waktu Pelaksanaan</td><td style="text-align:right; font-weight:600; color:#0f172a;">${escapeHtml(batch.exam_date)}, ${escapeHtml(startTime)}–${escapeHtml(endTime)} WIB</td></tr>
+          <tr><td style="padding:5px 0; color:#64748b;">Nomor Peserta</td><td style="text-align:right; font-weight:700; font-family:monospace;">${escapeHtml(registration?.registration_code || '-')}</td></tr>
+          <tr><td style="padding:5px 0; color:#64748b;">Token Peserta</td><td style="text-align:right; font-weight:800; color:#0E62DF; font-family:monospace; font-size:15px;">${escapeHtml(registration?.participant_token || '-')}</td></tr>
+          <tr><td style="padding:5px 0; color:#64748b;">Kode Akses Batch</td><td style="text-align:right; font-weight:800; color:#0f766e; font-family:monospace; font-size:15px;">${escapeHtml(batch.access_code || '-')}</td></tr>
+        </table>
+      </div>
+
+      <p style="font-size:12px; color:#64748b;">
+        Pastikan Anda memasukkan <strong>Token Peserta</strong> dan <strong>Kode Akses Batch</strong> sesuai jadwal ujian yang telah ditentukan.
+      </p>
+
+      <p style="margin:22px 0 6px;">
+        <a href="${escapeHtml(dashboardUrl)}" style="background:#14285F; color:#ffffff; padding:12px 22px; border-radius:8px; text-decoration:none; font-weight:700; display:inline-block;">
+          Buka Dashboard Peserta
+        </a>
+      </p>
+    `,
+  });
+}
+
 module.exports = {
   sendMail,
   getTransporter,
@@ -369,4 +405,5 @@ module.exports = {
   sendPaymentConfirmedEmail,
   sendPaymentInvoiceEmail: sendPaymentConfirmedEmail,
   sendAdminPaymentNotificationEmail,
+  sendExamTokenEmail,
 };

@@ -206,6 +206,9 @@ async function startOrResumeExam(req, res) {
     // Validate Token Peserta (unique per participant & schedule) and Kode Akses Batch (shared per batch)
     const inputToken = String(req.body?.participant_token || '').trim().toUpperCase();
     const inputAccessCode = String(req.body?.access_code || '').trim().toUpperCase();
+    const expectedToken = String(registration.participant_token || '').trim().toUpperCase();
+    const expectedAccessCode = String(batch.access_code || '').trim().toUpperCase();
+
     if (!inputToken || !inputAccessCode) {
       await tx.rollback();
       return res.status(403).json({
@@ -214,7 +217,7 @@ async function startOrResumeExam(req, res) {
         message: 'Masukkan Token Peserta dan Kode Akses Batch untuk masuk ruang ujian.',
       });
     }
-    if (registration.participant_token && inputToken !== String(registration.participant_token).trim().toUpperCase()) {
+    if (!expectedToken || inputToken !== expectedToken) {
       await tx.rollback();
       return res.status(403).json({
         success: false,
@@ -222,7 +225,15 @@ async function startOrResumeExam(req, res) {
         message: 'Token Peserta tidak sesuai untuk jadwal ujian ini.',
       });
     }
-    if (batch.access_code && inputAccessCode !== String(batch.access_code).trim().toUpperCase()) {
+    if (inputAccessCode === inputToken) {
+      await tx.rollback();
+      return res.status(403).json({
+        success: false,
+        code: 'INVALID_ACCESS_CODE',
+        message: 'Kode Akses Batch tidak boleh sama dengan Token Peserta.',
+      });
+    }
+    if (!expectedAccessCode || inputAccessCode !== expectedAccessCode) {
       await tx.rollback();
       return res.status(403).json({
         success: false,
@@ -231,7 +242,8 @@ async function startOrResumeExam(req, res) {
       });
     }
 
-    if (batch.exam_status !== 'ONGOING' && batch.schedule_mode !== 'FLEXIBLE') {
+    const isTestingBatch = String(batch.name || '').toLowerCase().includes('testing');
+    if (batch.schedule_mode !== 'FLEXIBLE' && !isTestingBatch) {
       if (now < startDt) {
         await tx.rollback();
         return res.status(403).json({
@@ -242,11 +254,23 @@ async function startOrResumeExam(req, res) {
           serverNow: now.toISOString(),
         });
       }
-      if (now > endDt) {
+      if (batch.exam_status !== 'ONGOING' && now > endDt) {
         await tx.rollback();
         return res.status(403).json({
           success: false,
           message: 'Waktu ujian untuk batch ini telah berakhir.',
+        });
+      }
+    } else if (batch.schedule_mode === 'FLEXIBLE' && !isTestingBatch) {
+      const flexStartDt = new Date(`${batch.exam_date}T00:00:00+07:00`);
+      if (now < flexStartDt) {
+        await tx.rollback();
+        return res.status(403).json({
+          success: false,
+          code: 'EXAM_NOT_STARTED',
+          message: 'Ujian belum dimulai. Harap menunggu sesuai tanggal jadwal ujian.',
+          startsAt: flexStartDt.toISOString(),
+          serverNow: now.toISOString(),
         });
       }
     }

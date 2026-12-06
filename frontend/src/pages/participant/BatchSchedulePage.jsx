@@ -228,6 +228,19 @@ export default function BatchSchedulePage() {
     return (!b.exam_date || b.exam_date >= todayStr) && ['OPEN', 'FULL'].includes(b.registration_status);
   });
 
+  const isRegBeforeSchedule = (reg, batchObj = reg?.batch) => {
+    if (!reg || reg.attempt?.status === 'IN_PROGRESS' || !batchObj?.exam_date) return false;
+    const isTesting =
+      batchObj.schedule_mode === 'FLEXIBLE' &&
+      String(batchObj.name || '').toLowerCase().includes('testing');
+    if (isTesting) return false;
+    const isFlex = batchObj.schedule_mode === 'FLEXIBLE';
+    const startMs = new Date(
+      isFlex ? `${batchObj.exam_date}T00:00:00+07:00` : `${batchObj.exam_date}T${batchObj.start_time}+07:00`
+    ).getTime();
+    return startMs > 0 && Date.now() < startMs;
+  };
+
   const totalPages = Math.max(1, Math.ceil(filteredBatches.length / perPage));
   const pagedBatches = filteredBatches.slice((page - 1) * perPage, page * perPage);
 
@@ -266,14 +279,25 @@ export default function BatchSchedulePage() {
 
             <div className="shrink-0">
               {nextMyReg.status === 'APPROVED' ? (
-                <button
-                  type="button"
-                  onClick={() => handleStartExam(nextMyReg)}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-full bg-white text-[#1D4ED8] text-xs font-bold hover:bg-[#EFF6FF] transition-colors"
-                >
-                  <Play className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Mulai Ujian</span>
-                </button>
+                isRegBeforeSchedule(nextMyReg) ? (
+                  <button
+                    type="button"
+                    disabled
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-full bg-white/25 text-white/90 text-xs font-bold cursor-not-allowed"
+                  >
+                    <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Mulai {formatTimeShort(nextMyReg.batch?.start_time)} WIB</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleStartExam(nextMyReg)}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-full bg-white text-[#1D4ED8] text-xs font-bold hover:bg-[#EFF6FF] transition-colors"
+                  >
+                    <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Mulai Ujian</span>
+                  </button>
+                )
               ) : (
                 <button
                   type="button"
@@ -481,14 +505,25 @@ export default function BatchSchedulePage() {
                           </button>
                         </div>
                       ) : isApproved ? (
-                        <button
-                          type="button"
-                          onClick={() => handleStartExam(myReg)}
-                          className="w-full md:w-auto inline-flex items-center justify-center gap-1.5 min-h-[42px] px-5 rounded-full bg-[#2563EB] text-white text-xs font-bold hover:bg-[#1D4ED8] transition-colors"
-                        >
-                          <Play className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Mulai Ujian</span>
-                        </button>
+                        isRegBeforeSchedule(myReg, b) ? (
+                          <button
+                            type="button"
+                            disabled
+                            className="w-full md:w-auto inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 rounded-full bg-slate-200 text-slate-500 text-xs font-bold cursor-not-allowed"
+                          >
+                            <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Belum Jadwalnya ({formatTimeShort(b.start_time)} WIB)</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleStartExam(myReg)}
+                            className="w-full md:w-auto inline-flex items-center justify-center gap-1.5 min-h-[42px] px-5 rounded-full bg-[#2563EB] text-white text-xs font-bold hover:bg-[#1D4ED8] transition-colors"
+                          >
+                            <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Mulai Ujian</span>
+                          </button>
+                        )
                       ) : isPendingPay ? (
                         <button
                           type="button"

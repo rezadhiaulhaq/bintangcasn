@@ -170,6 +170,47 @@ async function getLandingPackages(req, res) {
   }
 }
 
+async function sendMyExamTokenEmail(req, res) {
+  try {
+    const crypto = require('crypto');
+    const { sendExamTokenEmail } = require('../utils/mailer');
+    const { generateBatchAccessCode } = require('../utils/batchDefaults');
+
+    const reg = await BatchRegistration.findOne({
+      where: { id: req.params.registrationId, user_id: req.user.id },
+      include: [{ model: ExamBatch, as: 'batch' }],
+    });
+    if (!reg) {
+      return res.status(404).json({ success: false, message: 'Pendaftaran batch tidak ditemukan.' });
+    }
+    if (reg.status !== 'APPROVED') {
+      return res.status(403).json({
+        success: false,
+        message: 'Token ujian hanya tersedia setelah pembayaran disetujui.',
+      });
+    }
+    if (!reg.participant_token) {
+      await reg.update({ participant_token: `TK-${crypto.randomBytes(3).toString('hex').toUpperCase()}` });
+    }
+    if (reg.batch && !reg.batch.access_code) {
+      await reg.batch.update({ access_code: generateBatchAccessCode() });
+    }
+
+    await sendExamTokenEmail(req.user, reg.batch, reg);
+    return res.json({
+      success: true,
+      message: `Token Peserta dan Kode Akses Batch telah dikirim ke ${req.user.email}.`,
+      data: {
+        participant_token: reg.participant_token,
+        access_code: reg.batch?.access_code || null,
+      },
+    });
+  } catch (err) {
+    console.error('sendMyExamTokenEmail error:', err);
+    return res.status(500).json({ success: false, message: 'Gagal mengirim token ke email.' });
+  }
+}
+
 module.exports = {
   getPeriods,
   getBatches,
@@ -178,4 +219,5 @@ module.exports = {
   registerBatch,
   myRegistrations,
   getLandingPackages,
+  sendMyExamTokenEmail,
 };

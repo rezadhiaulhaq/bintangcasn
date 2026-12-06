@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const { Op, fn, col, literal } = require('sequelize');
 const {
   sequelize,
@@ -681,16 +682,25 @@ async function verifyPayment(req, res) {
 
     await tx.commit();
 
-    if (decision === 'APPROVED' && payment.user && payment.batch) {
+    if (decision === 'APPROVED' && payment.user && (batch || payment.batch)) {
+      let targetBatch = batch || payment.batch;
+      if (targetBatch && !targetBatch.access_code) {
+        const newAccessCode = generateBatchAccessCode();
+        await targetBatch.update({ access_code: newAccessCode });
+      }
       const reg = await BatchRegistration.findByPk(payment.registration_id);
+      if (reg && !reg.participant_token) {
+        const newToken = `TK-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+        await reg.update({ participant_token: newToken });
+      }
       const isBundle = reg?.package_plan === 'MODUL_SERTIFIKAT' || payment.package_plan === 'MODUL_SERTIFIKAT';
       const moduleAccess = isBundle ? await getBundleModuleConfig() : null;
-      sendPaymentConfirmedEmail(payment.user, payment, payment.batch, reg, moduleAccess).catch((e) =>
+      sendPaymentConfirmedEmail(payment.user, payment, targetBatch, reg, moduleAccess).catch((e) =>
         console.error('Confirmation email error:', e.message)
       );
       sendWhatsApp({
         to: payment.user.whatsapp,
-        message: `Halo ${payment.user.full_name}, pembayaran ${payment.transaction_code} (${payment.batch.name}) DISETUJUI. No. Peserta: ${reg?.registration_code || '-'} | Token Peserta: ${reg?.participant_token || '-'} | Kode Akses Batch: ${payment.batch.access_code || '-'}.`,
+        message: `Halo ${payment.user.full_name}, pembayaran ${payment.transaction_code} (${targetBatch.name}) DISETUJUI. No. Peserta: ${reg?.registration_code || '-'} | Token Peserta: ${reg?.participant_token || '-'} | Kode Akses Batch: ${targetBatch.access_code || '-'}.`,
       }).catch(() => {});
     }
 

@@ -107,7 +107,7 @@ export default function DashboardLayout({ title, navItems, children }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F8FF] text-[#1E2030] flex">
+    <div className="min-h-screen bg-[#F4F8FF] text-[#1E2030] flex print:block print:bg-white">
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div
@@ -118,7 +118,7 @@ export default function DashboardLayout({ title, navItems, children }) {
 
       {/* Sidebar */}
       <aside
-        className={`fixed lg:sticky lg:top-0 inset-y-0 left-0 z-50 w-64 h-screen shrink-0 bg-white border-r border-slate-200/80 flex flex-col transition-transform duration-200 ${
+        className={`no-print fixed lg:sticky lg:top-0 inset-y-0 left-0 z-50 w-64 h-screen shrink-0 bg-white border-r border-slate-200/80 flex flex-col transition-transform duration-200 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
@@ -183,7 +183,7 @@ export default function DashboardLayout({ title, navItems, children }) {
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-[72px] bg-white/95 backdrop-blur-sm border-b border-slate-200/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between sticky top-0 z-30">
+        <header className="no-print h-[72px] bg-white/95 backdrop-blur-sm border-b border-slate-200/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between sticky top-0 z-30">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"

@@ -554,6 +554,19 @@ export default function ParticipantOverview() {
                 const isTestingBatch =
                   r.batch?.schedule_mode === 'FLEXIBLE' &&
                   String(r.batch?.name || '').toLowerCase().includes('testing');
+                const isFlexibleBatch = r.batch?.schedule_mode === 'FLEXIBLE';
+                const batchStartMs = r.batch?.exam_date
+                  ? new Date(
+                      isFlexibleBatch
+                        ? `${r.batch.exam_date}T00:00:00+07:00`
+                        : `${r.batch.exam_date}T${r.batch.start_time}+07:00`
+                    ).getTime()
+                  : 0;
+                const isBeforeSchedule =
+                  !isTestingBatch &&
+                  r.attempt?.status !== 'IN_PROGRESS' &&
+                  batchStartMs > 0 &&
+                  nowMs < batchStartMs;
                 return (
                 <div key={r.id} className="p-4 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[#F8FAFC]/60 transition-colors">
                   <div className="space-y-1">
@@ -592,19 +605,30 @@ export default function ParticipantOverview() {
                       </Link>
                     )}
                     {r.status === 'APPROVED' && (!r.attempt || r.attempt.status === 'IN_PROGRESS' || isTestingBatch) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (r.attempt?.status === 'IN_PROGRESS') {
-                            handleStartExam(r.id);
-                          } else {
-                            setEntryReg(r);
-                          }
-                        }}
-                        className="min-h-[40px] inline-flex items-center gap-1.5 px-4 rounded-full bg-[#2563EB] text-white text-xs font-bold hover:bg-[#1D4ED8] transition-colors"
-                      >
-                        <Play className="w-3.5 h-3.5" /> {r.attempt?.status === 'IN_PROGRESS' ? 'Lanjutkan Ujian' : 'Masuk Ruang Ujian'}
-                      </button>
+                      isBeforeSchedule ? (
+                        <button
+                          type="button"
+                          disabled
+                          title={`Ujian dimulai pada ${r.batch?.exam_date} pukul ${formatTimeShort(r.batch?.start_time)} WIB`}
+                          className="min-h-[40px] inline-flex items-center gap-1.5 px-4 rounded-full bg-slate-200 text-slate-500 text-xs font-bold cursor-not-allowed"
+                        >
+                          <Clock className="w-3.5 h-3.5" /> Belum Jadwalnya ({formatTimeShort(r.batch?.start_time)} WIB)
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (r.attempt?.status === 'IN_PROGRESS') {
+                              handleStartExam(r.id);
+                            } else {
+                              setEntryReg(r);
+                            }
+                          }}
+                          className="min-h-[40px] inline-flex items-center gap-1.5 px-4 rounded-full bg-[#2563EB] text-white text-xs font-bold hover:bg-[#1D4ED8] transition-colors"
+                        >
+                          <Play className="w-3.5 h-3.5" /> {r.attempt?.status === 'IN_PROGRESS' ? 'Lanjutkan Ujian' : 'Masuk Ruang Ujian'}
+                        </button>
+                      )
                     )}
                     {r.attempt?.result && (
                       <Link to={`/exam/result/${r.attempt.id}`} className="min-h-[40px] inline-flex items-center gap-1.5 px-4 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] text-[#15803D] text-xs font-bold hover:bg-[#D1FAE5] transition-colors">
