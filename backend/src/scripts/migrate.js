@@ -197,13 +197,13 @@ async function migrate() {
     }
 
     const [hotsApplied] = await sequelize.query(
-      "SELECT version FROM schema_migrations WHERE version = '004_hots_and_figural_questions' LIMIT 1"
+      "SELECT version FROM schema_migrations WHERE version = '005_mental_rotation_block_questions' LIMIT 1"
     );
     if (!hotsApplied || hotsApplied.length === 0) {
       const { seedHotsQuestions } = require('./seedHotsQuestions');
       await seedHotsQuestions();
       await sequelize.query(
-        "INSERT IGNORE INTO schema_migrations (version) VALUES ('004_hots_and_figural_questions')"
+        "INSERT IGNORE INTO schema_migrations (version) VALUES ('004_hots_and_figural_questions'), ('005_mental_rotation_block_questions')"
       );
     }
 

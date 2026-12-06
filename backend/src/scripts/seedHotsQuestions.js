@@ -391,6 +391,26 @@ const HOTS_TIU = [
     exp: 'Aturan transformasi: bangun luar dan bangun dalam saling bertukar posisi (bangun dalam yang berwarna biru menjadi bangun luar beroutline hitam, sedangkan bangun luar menjadi bangun dalam berwarna biru penuh). Pada pasangan kedua, segiempat luar + segilima biru dalam berubah menjadi segilima luar + segiempat biru dalam, yaitu Gambar (B).',
     ref: 'BintangCASN Figural SVG - Analogi Bentuk',
   },
+  {
+    sub: 'Kemampuan Figural',
+    diff: 'HARD',
+    q: 'Perhatikan bentuk Target di kiri atas. Dari lima pilihan (A)–(E), manakah bangun yang merupakan HASIL ROTASI murni (bentuk sama, tanpa dicerminkan) dari Target?',
+    img: '/api/question-assets/figural-09-rotasi-blok.svg',
+    opts: ['Gambar (A)', 'Gambar (B)', 'Gambar (C)', 'Gambar (D)', 'Gambar (E)'],
+    ans: 'C',
+    exp: 'Jika Target diputar 90° searah jarum jam (tanpa pencerminan), lengan kotak putih di sebelah kanan kotak hitam ikut berpindah ke sisi kanan-bawah arah hadapnya (orientasi searah jarum jam tetap sama), yaitu Gambar (C). Pilihan (A), (B), (D), dan (E) merupakan hasil pencerminan (Mirror Image) yang diputar.',
+    ref: 'BintangCASN Figural SVG - Rotasi Spasial Blok',
+  },
+  {
+    sub: 'Kemampuan Figural',
+    diff: 'HARD',
+    q: 'Perhatikan bentuk Target di kiri atas. Empat dari lima pilihan adalah hasil rotasi dari Target yang sama, sedangkan SATU pilihan merupakan hasil PENCERMINAN (Mirror Image). Manakah gambar Mirror Image tersebut?',
+    img: '/api/question-assets/figural-10-pencerminan-blok.svg',
+    opts: ['Gambar (A)', 'Gambar (B)', 'Gambar (C)', 'Gambar (D)', 'Gambar (E)'],
+    ans: 'D',
+    exp: 'Pada Target, jika kita menelusuri dari kotak hitam ke ujung batang lalu ke kotak samping, kotak samping berada di sisi KANAN arah perjalanan dan kotak diagonal di sisi KIRI. Pola ini tetap konsisten pada rotasi 0° (A), 90° (B), 135° (C), dan 180° (E). Hanya Gambar (D) yang arah sisinya terbalik karena mengalami pencerminan (Mirror Image).',
+    ref: 'BintangCASN Figural SVG - Pencerminan Spasial Blok',
+  },
 
   // 4 Soal Grafik / Diagram Visual (SVG)
   {
