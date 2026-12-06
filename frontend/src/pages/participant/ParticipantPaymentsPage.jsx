@@ -82,6 +82,16 @@ export default function ParticipantPaymentsPage() {
 
   const handleUpload = async (paymentId, file) => {
     if (!file) return;
+    const allowedMime = ['image/jpeg', 'image/png', 'image/webp'];
+    const allowedExt = /\.(jpe?g|png|webp)$/i;
+    if (!allowedMime.includes(file.type) && !allowedExt.test(file.name || '')) {
+      setFeedback({ type: 'error', text: 'Format gambar harus JPG, JPEG, PNG, atau WEBP yang valid.' });
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setFeedback({ type: 'error', text: 'Ukuran file terlalu besar. Maksimal 15 MB.' });
+      return;
+    }
     setUploadingId(paymentId);
     setFeedback(null);
     try {
@@ -322,7 +332,7 @@ export default function ParticipantPaymentsPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setDetailPaymentId(null)}
+                  onClick={() => { setDetailPaymentId(null); setFeedback(null); }}
                   aria-label="Tutup detail pembayaran"
                   className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-slate-100 text-[#525866] hover:bg-slate-200"
                 >
@@ -404,11 +414,33 @@ export default function ParticipantPaymentsPage() {
                         className="w-full min-h-[42px] px-3.5 rounded-xl border border-slate-200 bg-white text-xs outline-none focus:border-[#2563EB]"
                       />
 
+                      {feedback && (
+                        <div
+                          role="alert"
+                          className={`p-3 rounded-xl border text-xs font-semibold ${
+                            feedback.type === 'success'
+                              ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#15803D]'
+                              : 'bg-[#FEE2E2] border-[#FECACA] text-[#B91C1C]'
+                          }`}
+                        >
+                          {feedback.text}
+                        </div>
+                      )}
+
                       <div className="flex flex-wrap gap-2">
                         <label className="flex-1 min-h-[42px] cursor-pointer inline-flex items-center justify-center gap-2 px-4 rounded-full bg-[#2563EB] text-white text-xs font-bold hover:bg-[#1D4ED8] transition-colors">
                           <Upload className="w-4 h-4" />
                           <span>{uploadingId === p.id ? 'Mengunggah...' : 'Unggah Bukti'}</span>
-                          <input type="file" accept="image/*" className="hidden" onChange={(e) => handleUpload(p.id, e.target.files[0])} />
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp,image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              handleUpload(p.id, file);
+                            }}
+                          />
                         </label>
 
                         {qrisInfo.payment_gateway_enabled !== 'false' && (

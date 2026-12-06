@@ -318,6 +318,17 @@ export default function CatExamPage() {
       }
     };
 
+    const onTimeUpdated = (payload) => {
+      if (!payload?.attemptId || payload.attemptId === attemptId) {
+        if (payload?.serverEndAt) {
+          setAttemptInfo((prev) => (prev ? { ...prev, server_end_at: payload.serverEndAt } : prev));
+        }
+        if (payload?.durationMinutes) {
+          setInfoNotice(`Durasi/jadwal ujian diperbarui oleh admin menjadi ${payload.durationMinutes} menit.`);
+        }
+      }
+    };
+
     const onOnline = async () => {
       setOnline(true);
       if (offlineQueueRef.current.length > 0) {
@@ -340,6 +351,7 @@ export default function CatExamPage() {
     socket.on('exam:time_sync', onTimeSync);
     socket.on('exam:auto_submitted', onAutoSubmitted);
     socket.on('exam:time_extended', onTimeExtended);
+    socket.on('exam:time_updated', onTimeUpdated);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     return () => {
@@ -347,6 +359,7 @@ export default function CatExamPage() {
       socket.off('exam:time_sync', onTimeSync);
       socket.off('exam:auto_submitted', onAutoSubmitted);
       socket.off('exam:time_extended', onTimeExtended);
+      socket.off('exam:time_updated', onTimeUpdated);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
     };

@@ -297,7 +297,13 @@ async function registerForBatch({
 
     if (existingReg) {
       await tx.rollback();
-      const err = new Error('Anda sudah terdaftar pada batch ini.');
+      const msg =
+        existingReg.status === 'WAITING_VERIFICATION'
+          ? 'Anda sudah terdaftar pada batch ini dan sedang menunggu verifikasi pembayaran.'
+          : existingReg.status === 'RESERVED'
+            ? 'Anda sudah terdaftar pada batch ini dan sedang menunggu pembayaran.'
+            : 'Anda sudah terdaftar pada batch ini.';
+      const err = new Error(msg);
       err.statusCode = 409;
       throw err;
     }

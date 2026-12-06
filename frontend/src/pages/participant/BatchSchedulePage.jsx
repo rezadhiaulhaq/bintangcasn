@@ -79,9 +79,16 @@ export default function BatchSchedulePage() {
     fetchData();
     const socket = getSocket();
     const onUpdate = (payload) => {
+      if (!payload?.batchId) return;
       setBatches((prev) =>
         prev.map((b) => (b.id === payload.batchId ? { ...b, ...payload } : b))
       );
+      setMyRegs((prev) =>
+        prev.map((r) => (r.batch_id === payload.batchId && r.batch ? { ...r, batch: { ...r.batch, ...payload } } : r))
+      );
+    };
+    const onBatchCreated = () => {
+      fetchData();
     };
     const onPaymentStatusChanged = () => {
       api.get('/my-registrations')
@@ -89,9 +96,11 @@ export default function BatchSchedulePage() {
         .catch(() => {});
     };
     socket.on('batch:updated', onUpdate);
+    socket.on('batch:created', onBatchCreated);
     socket.on('payment:status_changed', onPaymentStatusChanged);
     return () => {
       socket.off('batch:updated', onUpdate);
+      socket.off('batch:created', onBatchCreated);
       socket.off('payment:status_changed', onPaymentStatusChanged);
     };
   }, [selectedDate]);
@@ -192,7 +201,7 @@ export default function BatchSchedulePage() {
 
   const regByBatchId = new Map();
   myRegs.forEach((r) => {
-    if (r.batch_id && ['APPROVED', 'PENDING'].includes(r.status)) {
+    if (r.batch_id && ['APPROVED', 'RESERVED', 'WAITING_VERIFICATION'].includes(r.status)) {
       const prev = regByBatchId.get(r.batch_id);
       if (!prev || r.status === 'APPROVED') {
         regByBatchId.set(r.batch_id, r);
@@ -201,7 +210,7 @@ export default function BatchSchedulePage() {
   });
 
   const upcomingMyRegs = myRegs
-    .filter((r) => ['APPROVED', 'PENDING'].includes(r.status) && !r.attempt?.result && (!r.batch?.exam_date || r.batch.exam_date >= todayStr))
+    .filter((r) => ['APPROVED', 'RESERVED', 'WAITING_VERIFICATION'].includes(r.status) && !r.attempt?.result && (!r.batch?.exam_date || r.batch.exam_date >= todayStr))
     .sort((a, b) => {
       const da = `${a.batch?.exam_date || ''} ${a.batch?.start_time || ''}`;
       const db = `${b.batch?.exam_date || ''} ${b.batch?.start_time || ''}`;
@@ -271,7 +280,11 @@ export default function BatchSchedulePage() {
                 <p className="text-xs text-[#EFF6FF] font-telemetry">
                   {nextMyReg.batch?.exam_date} · {formatTimeShort(nextMyReg.batch?.start_time)}–{formatTimeShort(nextMyReg.batch?.end_time)} WIB
                   <span className="hidden sm:inline">
-                    {nextMyReg.status === 'PENDING' ? ' · Menunggu Pembayaran' : ' · Siap Ujian'}
+                    {nextMyReg.status === 'WAITING_VERIFICATION'
+                      ? ' · Menunggu Verifikasi Pembayaran'
+                      : nextMyReg.status === 'RESERVED'
+                        ? ' · Menunggu Pembayaran'
+                        : ' · Siap Ujian'}
                   </span>
                 </p>
               </div>
@@ -424,7 +437,8 @@ export default function BatchSchedulePage() {
                   (!b.exam_date || b.exam_date >= todayStr);
                 const isFinished = Boolean(myReg?.attempt?.result) && !isTestingBypass;
                 const isApproved = myReg?.status === 'APPROVED' && !isFinished;
-                const isPendingPay = myReg?.status === 'PENDING';
+                const isWaitingVerify = myReg?.status === 'WAITING_VERIFICATION';
+                const isPendingPay = myReg?.status === 'RESERVED';
                 const isClosed = b.registration_status === 'CLOSED' || b.exam_status === 'COMPLETED';
                 const isFull = remaining === 0 || b.registration_status === 'FULL';
                 const isUnavailable = !myReg && (isFull || isClosed);
@@ -524,6 +538,15 @@ export default function BatchSchedulePage() {
                             <span>Mulai Ujian</span>
                           </button>
                         )
+                      ) : isWaitingVerify ? (
+                        <button
+                          type="button"
+                          onClick={() => navigate('/dashboard/payments')}
+                          className="w-full md:w-auto inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold hover:bg-amber-200 transition-colors"
+                        >
+                          <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Menunggu Verifikasi</span>
+                        </button>
                       ) : isPendingPay ? (
                         <button
                           type="button"

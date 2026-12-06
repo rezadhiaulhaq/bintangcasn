@@ -713,7 +713,23 @@ export function AdminBatchesPage() {
                 </div>
                 <div>
                   <label className="block text-xs text-slate-500 mb-1">Jam Mulai</label>
-                  <input type="time" required value={batchModal.start_time} onChange={(e) => setBatchModal({ ...batchModal, start_time: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+                  <input
+                    type="time"
+                    required
+                    value={batchModal.start_time}
+                    onChange={(e) => {
+                      const nextStart = e.target.value;
+                      const mins = Number(batchModal.duration_minutes) || 0;
+                      let nextEnd = batchModal.end_time;
+                      if (nextStart && mins > 0) {
+                        const [hh, mm] = nextStart.split(':').map(Number);
+                        const totalM = (hh * 60 + mm + mins) % (24 * 60);
+                        nextEnd = `${String(Math.floor(totalM / 60)).padStart(2, '0')}:${String(totalM % 60).padStart(2, '0')}`;
+                      }
+                      setBatchModal({ ...batchModal, start_time: nextStart, end_time: nextEnd });
+                    }}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                  />
                 </div>
                 <div>
                   <label className="block text-xs text-slate-500 mb-1">Jam Selesai</label>
@@ -721,7 +737,24 @@ export function AdminBatchesPage() {
                 </div>
                 <div>
                   <label className="block text-xs text-slate-500 mb-1">Durasi (Menit)</label>
-                  <input type="number" required value={batchModal.duration_minutes} onChange={(e) => setBatchModal({ ...batchModal, duration_minutes: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={batchModal.duration_minutes}
+                    onChange={(e) => {
+                      const nextDur = e.target.value;
+                      const mins = Number(nextDur) || 0;
+                      let nextEnd = batchModal.end_time;
+                      if (batchModal.start_time && mins > 0) {
+                        const [hh, mm] = batchModal.start_time.split(':').map(Number);
+                        const totalM = (hh * 60 + mm + mins) % (24 * 60);
+                        nextEnd = `${String(Math.floor(totalM / 60)).padStart(2, '0')}:${String(totalM % 60).padStart(2, '0')}`;
+                      }
+                      setBatchModal({ ...batchModal, duration_minutes: nextDur, end_time: nextEnd });
+                    }}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                  />
                 </div>
                 <div>
                   <label className="block text-xs text-slate-500 mb-1">Kuota Maks (≤100)</label>

@@ -269,6 +269,10 @@ async function createBatch(req, res) {
       registration_status: 'OPEN',
       exam_status: 'SCHEDULED',
     });
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('batch:created', { batch });
+    }
     return res.status(201).json({ success: true, message: 'Batch berhasil dibuat.', data: batch });
   } catch (err) {
     if (err.name === 'SequelizeUniqueConstraintError') {
@@ -472,9 +476,50 @@ async function updateBatch(req, res) {
     if (payload.access_code !== undefined && !String(payload.access_code).trim()) {
       payload.access_code = batch.access_code || generateBatchAccessCode();
     }
+    const prevDuration = batch.duration_minutes;
+    const prevStart = batch.start_time;
+    const prevDate = batch.exam_date;
+    const prevMode = batch.schedule_mode;
+
+    if (payload.duration_minutes !== undefined) {
+      payload.duration_minutes = Math.max(1, Number(payload.duration_minutes));
+    }
     delete payload.rules_mode;
     await batch.update(payload);
     const io = req.app.get('io');
+
+    // Sync server_end_at for active IN_PROGRESS attempts if schedule/duration changed
+    const scheduleOrDurationChanged =
+      batch.duration_minutes !== prevDuration ||
+      batch.start_time !== prevStart ||
+      batch.exam_date !== prevDate ||
+      batch.schedule_mode !== prevMode;
+
+    if (scheduleOrDurationChanged && payload.exam_status !== 'COMPLETED') {
+      const openAttempts = await ExamAttempt.findAll({
+        where: { batch_id: batch.id, status: 'IN_PROGRESS' },
+      });
+      const startDt = new Date(`${batch.exam_date}T${batch.start_time}+07:00`);
+      const fixedEndDt = new Date(startDt.getTime() + batch.duration_minutes * 60 * 1000);
+      for (const att of openAttempts) {
+        const startedMs = new Date(att.started_at).getTime();
+        const isFlexOrOverride =
+          batch.schedule_mode === 'FLEXIBLE' ||
+          (batch.exam_status === 'ONGOING' && (startedMs < startDt.getTime() || startedMs > fixedEndDt.getTime()));
+        const nextEndAt = isFlexOrOverride
+          ? new Date(startedMs + batch.duration_minutes * 60 * 1000)
+          : fixedEndDt;
+        await att.update({ server_end_at: nextEndAt });
+        if (io) {
+          io.emit('exam:time_updated', {
+            attemptId: att.id,
+            batchId: batch.id,
+            serverEndAt: nextEndAt.toISOString(),
+            durationMinutes: batch.duration_minutes,
+          });
+        }
+      }
+    }
 
     // If admin manually closes/completes the batch, auto-submit any remaining IN_PROGRESS attempts
     if (payload.exam_status === 'COMPLETED') {
@@ -490,6 +535,14 @@ async function updateBatch(req, res) {
     if (io) {
       io.emit('batch:updated', {
         batchId: batch.id,
+        name: batch.name,
+        exam_date: batch.exam_date,
+        start_time: batch.start_time,
+        end_time: batch.end_time,
+        duration_minutes: batch.duration_minutes,
+        schedule_mode: batch.schedule_mode,
+        is_free: batch.is_free,
+        price: batch.price,
         registered_count: batch.registered_count,
         max_participants: batch.max_participants,
         registration_status: batch.registration_status,
