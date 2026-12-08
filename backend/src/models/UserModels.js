@@ -11,6 +11,7 @@ const User = sequelize.define('User', {
   is_active: { type: DataTypes.BOOLEAN, defaultValue: true },
   last_login_at: { type: DataTypes.DATE, allowNull: true },
   refresh_token_hash: { type: DataTypes.STRING(255), allowNull: true },
+  referred_by_code: { type: DataTypes.STRING(40), allowNull: true },
 }, {
   tableName: 'users',
   paranoid: true,

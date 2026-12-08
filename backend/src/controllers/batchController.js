@@ -109,6 +109,7 @@ async function registerBatch(req, res) {
       formationTrack: req.body?.formation_track || 'UMUM',
       packagePlan: normalizePackagePlan(req.body?.package_plan),
       voucherCode: req.body?.voucher_code || null,
+      referralCode: req.body?.referral_code || req.user?.referred_by_code || null,
       io,
       ipAddress: req.ip,
     });

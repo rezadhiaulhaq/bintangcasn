@@ -24,6 +24,7 @@ const registerBaseSchema = z.object({
   whatsapp: z.string().min(9, 'Nomor WhatsApp tidak valid').max(25),
   password: z.string().min(8, 'Password minimal 8 karakter'),
   confirm_password: z.string(),
+  referral_code: z.string().max(40).optional().nullable(),
 });
 
 const registerSchema = registerBaseSchema.refine((d) => d.password === d.confirm_password, {
@@ -52,7 +53,7 @@ function signTokens(userId) {
   return { accessToken, refreshToken };
 }
 
-async function createParticipantAccount({ full_name, email, whatsapp, password, autoVerify = false, ipAddress, tx }) {
+async function createParticipantAccount({ full_name, email, whatsapp, password, referralCode = null, autoVerify = false, ipAddress, tx }) {
   const normalizedEmail = email.trim().toLowerCase();
   const existing = await User.findOne({ where: { email: normalizedEmail }, transaction: tx });
   if (existing) {
@@ -61,6 +62,7 @@ async function createParticipantAccount({ full_name, email, whatsapp, password, 
     throw err;
   }
 
+  const activeReferral = await batchService.resolveActiveReferral(referralCode, tx);
   const password_hash = await bcrypt.hash(password, 10);
   const user = await User.create(
     {
@@ -69,6 +71,7 @@ async function createParticipantAccount({ full_name, email, whatsapp, password, 
       whatsapp: whatsapp.trim(),
       password_hash,
       email_verified_at: autoVerify ? new Date() : null,
+      referred_by_code: activeReferral?.code || null,
     },
     { transaction: tx }
   );
@@ -108,12 +111,13 @@ async function createParticipantAccount({ full_name, email, whatsapp, password, 
 async function register(req, res) {
   const tx = await sequelize.transaction();
   try {
-    const { full_name, email, whatsapp, password } = req.validatedBody;
+    const { full_name, email, whatsapp, password, referral_code } = req.validatedBody;
     const { user, verificationToken } = await createParticipantAccount({
       full_name,
       email,
       whatsapp,
       password,
+      referralCode: referral_code || null,
       autoVerify: false,
       ipAddress: req.ip,
       tx,
@@ -150,7 +154,7 @@ async function registerAndBuy(req, res) {
   const tx = await sequelize.transaction();
   let createdUser = null;
   try {
-    const { full_name, email, whatsapp, password, batch_id, formation_track, package_plan, voucher_code } = req.validatedBody;
+    const { full_name, email, whatsapp, password, batch_id, formation_track, package_plan, voucher_code, referral_code } = req.validatedBody;
     const devAutoVerify = env.nodeEnv !== 'production' && !env.smtp.user;
 
     const { user, verificationToken } = await createParticipantAccount({
@@ -158,6 +162,7 @@ async function registerAndBuy(req, res) {
       email,
       whatsapp,
       password,
+      referralCode: referral_code || null,
       autoVerify: devAutoVerify,
       ipAddress: req.ip,
       tx,
@@ -176,6 +181,7 @@ async function registerAndBuy(req, res) {
       formationTrack: formation_track || 'UMUM',
       packagePlan: package_plan || 'REGULER',
       voucherCode: voucher_code || null,
+      referralCode: referral_code || user.referred_by_code || null,
       io,
       ipAddress: req.ip,
     });

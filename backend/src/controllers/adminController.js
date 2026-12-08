@@ -22,6 +22,7 @@ const {
   SystemSetting,
   AuditLog,
   Voucher,
+  Referral,
 } = require('../models');
 const { sendPaymentConfirmedEmail, sendMail, verifySmtpConnection, getEffectiveSmtpConfig, resetTransporter } = require('../utils/mailer');
 const { DEFAULT_BATCH_RULES, generateBatchAccessCode, normalizeRulesInput } = require('../utils/batchDefaults');
@@ -636,10 +637,11 @@ async function updateBatch(req, res) {
 
 async function listPayments(req, res) {
   try {
-    const { status, search, batch_id, date, page = 1, limit = 20 } = req.query;
+    const { status, search, batch_id, date, referral_code, page = 1, limit = 20 } = req.query;
     const where = {};
     if (status) where.status = status;
     if (batch_id) where.batch_id = batch_id;
+    if (referral_code) where.referral_code = String(referral_code).trim().toUpperCase();
     if (date) {
       const startDay = new Date(`${date}T00:00:00+07:00`);
       const endDay = new Date(`${date}T23:59:59+07:00`);
@@ -650,6 +652,7 @@ async function listPayments(req, res) {
       const numeric = Number(trimmed.replace(/[^\d]/g, ''));
       where[Op.or] = [
         { transaction_code: { [Op.like]: `%${trimmed}%` } },
+        { referral_code: { [Op.like]: `%${trimmed}%` } },
         { '$user.full_name$': { [Op.like]: `%${trimmed}%` } },
         { '$user.email$': { [Op.like]: `%${trimmed}%` } },
         ...(numeric > 0 ? [{ total_amount: numeric }] : []),
@@ -665,6 +668,7 @@ async function listPayments(req, res) {
       include: [
         { model: User, as: 'user', attributes: ['id', 'full_name', 'email', 'whatsapp'] },
         { model: ExamBatch, as: 'batch', attributes: ['id', 'name', 'exam_date', 'start_time'] },
+        { model: Referral, as: 'referral', attributes: ['id', 'code', 'owner_name'] },
         {
           model: PaymentVerification,
           as: 'verifications',
@@ -1638,6 +1642,242 @@ async function deleteVoucher(req, res) {
   }
 }
 
+function createEmptyStatusCounts() {
+  return {
+    total: 0,
+    PENDING: 0,
+    WAITING_VERIFICATION: 0,
+    PAID: 0,
+    REJECTED: 0,
+    EXPIRED: 0,
+    REFUNDED: 0,
+  };
+}
+
+function normalizeReferralCode(raw) {
+  return String(raw || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, '');
+}
+
+async function listReferrals(req, res) {
+  try {
+    const referrals = await Referral.findAll({ order: [['created_at', 'DESC']] });
+    const statsRows = await Payment.findAll({
+      where: { referral_id: { [Op.ne]: null } },
+      attributes: [
+        'referral_id',
+        'status',
+        [fn('COUNT', col('id')), 'cnt'],
+        [fn('SUM', col('total_amount')), 'sum_amount'],
+      ],
+      group: ['referral_id', 'status'],
+      raw: true,
+    });
+
+    const statsByRef = new Map();
+    for (const row of statsRows) {
+      if (!statsByRef.has(row.referral_id)) {
+        statsByRef.set(row.referral_id, { counts: createEmptyStatusCounts(), paid_revenue: 0 });
+      }
+      const entry = statsByRef.get(row.referral_id);
+      const countVal = Number(row.cnt || 0);
+      entry.counts.total += countVal;
+      if (Object.prototype.hasOwnProperty.call(entry.counts, row.status)) {
+        entry.counts[row.status] += countVal;
+      }
+      if (row.status === 'PAID') {
+        entry.paid_revenue += Number(row.sum_amount || 0);
+      }
+    }
+
+    const items = referrals.map((r) => {
+      const stats = statsByRef.get(r.id) || { counts: createEmptyStatusCounts(), paid_revenue: 0 };
+      return {
+        ...r.toJSON(),
+        counts: stats.counts,
+        paid_revenue: stats.paid_revenue,
+      };
+    });
+
+    return res.json({ success: true, data: items });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Gagal memuat daftar kode referal.' });
+  }
+}
+
+async function createReferral(req, res) {
+  try {
+    const cleanCode = normalizeReferralCode(req.body?.code);
+    const ownerName = String(req.body?.owner_name || '').trim();
+    const description = req.body?.description ? String(req.body.description).trim() : null;
+    if (!cleanCode) {
+      return res.status(400).json({ success: false, message: 'Kode referal wajib diisi (huruf/angka).' });
+    }
+    if (!ownerName) {
+      return res.status(400).json({ success: false, message: 'Nama pemilik / sumber referal wajib diisi.' });
+    }
+    const existing = await Referral.findOne({ where: { code: cleanCode } });
+    if (existing) {
+      return res.status(400).json({ success: false, message: `Kode referal ${cleanCode} sudah terdaftar.` });
+    }
+    const referral = await Referral.create({
+      code: cleanCode,
+      owner_name: ownerName,
+      description,
+      is_active: req.body?.is_active !== false,
+    });
+    return res.status(201).json({
+      success: true,
+      message: 'Kode referal berhasil dibuat.',
+      data: { ...referral.toJSON(), counts: createEmptyStatusCounts(), paid_revenue: 0 },
+    });
+  } catch (err) {
+    return res.status(400).json({ success: false, message: err.message || 'Gagal membuat kode referal.' });
+  }
+}
+
+async function updateReferral(req, res) {
+  try {
+    const referral = await Referral.findByPk(req.params.id);
+    if (!referral) {
+      return res.status(404).json({ success: false, message: 'Kode referal tidak ditemukan.' });
+    }
+    const payload = {};
+    if (req.body?.code !== undefined) {
+      const cleanCode = normalizeReferralCode(req.body.code);
+      if (!cleanCode) {
+        return res.status(400).json({ success: false, message: 'Kode referal tidak valid.' });
+      }
+      if (cleanCode !== referral.code) {
+        const dup = await Referral.findOne({ where: { code: cleanCode } });
+        if (dup) {
+          return res.status(400).json({ success: false, message: `Kode referal ${cleanCode} sudah digunakan.` });
+        }
+      }
+      payload.code = cleanCode;
+    }
+    if (req.body?.owner_name !== undefined) {
+      const ownerName = String(req.body.owner_name || '').trim();
+      if (!ownerName) {
+        return res.status(400).json({ success: false, message: 'Nama pemilik / sumber wajib diisi.' });
+      }
+      payload.owner_name = ownerName;
+    }
+    if (req.body?.description !== undefined) {
+      payload.description = req.body.description ? String(req.body.description).trim() : null;
+    }
+    if (req.body?.is_active !== undefined) {
+      payload.is_active = Boolean(req.body.is_active);
+    }
+    await referral.update(payload);
+    return res.json({ success: true, message: 'Kode referal diperbarui.', data: referral });
+  } catch (err) {
+    return res.status(400).json({ success: false, message: err.message || 'Gagal memperbarui kode referal.' });
+  }
+}
+
+async function deleteReferral(req, res) {
+  try {
+    const referral = await Referral.findByPk(req.params.id);
+    if (!referral) {
+      return res.status(404).json({ success: false, message: 'Kode referal tidak ditemukan.' });
+    }
+    await Payment.update({ referral_id: null }, { where: { referral_id: referral.id } });
+    await referral.destroy();
+    return res.json({ success: true, message: 'Kode referal dihapus.' });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Gagal menghapus kode referal.' });
+  }
+}
+
+async function getReferralPayments(req, res) {
+  try {
+    const referral = await Referral.findByPk(req.params.id);
+    if (!referral) {
+      return res.status(404).json({ success: false, message: 'Kode referal tidak ditemukan.' });
+    }
+
+    const { status, search, page = 1, limit = 20 } = req.query;
+    const baseWhere = {
+      [Op.or]: [{ referral_id: referral.id }, { referral_code: referral.code }],
+    };
+
+    const statusRows = await Payment.findAll({
+      where: baseWhere,
+      attributes: [
+        'status',
+        [fn('COUNT', col('id')), 'cnt'],
+        [fn('SUM', col('total_amount')), 'sum_amount'],
+      ],
+      group: ['status'],
+      raw: true,
+    });
+    const counts = createEmptyStatusCounts();
+    let paidRevenue = 0;
+    for (const row of statusRows) {
+      const cnt = Number(row.cnt || 0);
+      counts.total += cnt;
+      if (Object.prototype.hasOwnProperty.call(counts, row.status)) {
+        counts[row.status] += cnt;
+      }
+      if (row.status === 'PAID') {
+        paidRevenue += Number(row.sum_amount || 0);
+      }
+    }
+
+    const where = { ...baseWhere };
+    if (status) where.status = status;
+    if (search && search.trim()) {
+      const trimmed = search.trim();
+      where[Op.and] = [
+        baseWhere,
+        {
+          [Op.or]: [
+            { transaction_code: { [Op.like]: `%${trimmed}%` } },
+            { '$user.full_name$': { [Op.like]: `%${trimmed}%` } },
+            { '$user.email$': { [Op.like]: `%${trimmed}%` } },
+          ],
+        },
+      ];
+      delete where[Op.or];
+    }
+
+    const pageNum = Math.max(1, parseInt(page, 10) || 1);
+    const limitNum = Math.max(1, Math.min(100, parseInt(limit, 10) || 20));
+    const offset = (pageNum - 1) * limitNum;
+
+    const { rows, count } = await Payment.findAndCountAll({
+      where,
+      include: [
+        { model: User, as: 'user', attributes: ['id', 'full_name', 'email', 'whatsapp'] },
+        { model: ExamBatch, as: 'batch', attributes: ['id', 'name', 'exam_date', 'start_time'] },
+      ],
+      subQuery: false,
+      distinct: true,
+      limit: limitNum,
+      offset,
+      order: [['created_at', 'DESC']],
+    });
+
+    return res.json({
+      success: true,
+      data: {
+        referral,
+        counts,
+        paid_revenue: paidRevenue,
+        items: rows,
+        total: count,
+        page: pageNum,
+        totalPages: Math.max(1, Math.ceil(count / limitNum)),
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Gagal memuat detail transaksi referal.' });
+  }
+}
+
 async function testWhatsAppGateway(req, res) {
   try {
     const to = req.body?.phone || req.user?.whatsapp;
@@ -2012,6 +2252,11 @@ module.exports = {
   createVoucher,
   updateVoucher,
   deleteVoucher,
+  listReferrals,
+  createReferral,
+  updateReferral,
+  deleteReferral,
+  getReferralPayments,
   broadcastAnnouncement,
   clearActiveAnnouncement,
   getLandingPackagesAdmin,

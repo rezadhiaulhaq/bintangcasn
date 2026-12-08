@@ -101,6 +101,8 @@ const Payment = sequelize.define('Payment', {
   discount_amount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
   voucher_id: { type: DataTypes.UUID, allowNull: true },
   voucher_code: { type: DataTypes.STRING(40), allowNull: true },
+  referral_id: { type: DataTypes.UUID, allowNull: true },
+  referral_code: { type: DataTypes.STRING(40), allowNull: true },
   unique_code: { type: DataTypes.INTEGER, allowNull: false }, // 1..999
   total_amount: { type: DataTypes.INTEGER, allowNull: false },
   package_plan: { type: DataTypes.STRING(40), allowNull: false, defaultValue: 'REGULER' },

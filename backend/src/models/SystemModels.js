@@ -86,6 +86,17 @@ const VisitorSession = sequelize.define('VisitorSession', {
   indexes: [{ unique: true, fields: ['session_id'] }, { fields: ['created_at'] }],
 });
 
+const Referral = sequelize.define('Referral', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  code: { type: DataTypes.STRING(40), allowNull: false, unique: true },
+  owner_name: { type: DataTypes.STRING(120), allowNull: false },
+  description: { type: DataTypes.STRING(255), allowNull: true },
+  is_active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
+}, {
+  tableName: 'referrals',
+  indexes: [{ unique: true, fields: ['code'] }, { fields: ['is_active'] }],
+});
+
 module.exports = {
   RankingSnapshot,
   Notification,
@@ -93,4 +104,5 @@ module.exports = {
   AuditLog,
   Voucher,
   VisitorSession,
+  Referral,
 };

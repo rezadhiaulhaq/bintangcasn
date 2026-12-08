@@ -8,6 +8,7 @@ const {
   Payment,
   SystemSetting,
   Voucher,
+  Referral,
   User,
 } = require('../models');
 const env = require('../config/env');
@@ -20,6 +21,17 @@ const {
   getLandingPackagesConfig,
   normalizePackagePlan,
 } = require('../utils/bundleModuleConfig');
+
+async function resolveActiveReferral(rawCode, tx = null) {
+  const cleanCode = String(rawCode || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, '');
+  if (!cleanCode) return null;
+  const opts = { where: { code: cleanCode, is_active: true } };
+  if (tx) opts.transaction = tx;
+  return Referral.findOne(opts);
+}
 
 async function evaluateVoucher(code, baseAmount, tx = null, lock = false) {
   const cleanCode = (code || '').trim().toUpperCase();
@@ -252,6 +264,7 @@ async function registerForBatch({
   formationTrack = 'UMUM',
   packagePlan = 'REGULER',
   voucherCode = null,
+  referralCode = null,
   io = null,
   ipAddress = null,
 }) {
@@ -359,6 +372,13 @@ async function registerForBatch({
       );
     }
 
+    let candidateReferralCode = referralCode;
+    if (!candidateReferralCode) {
+      const refUser = await User.findByPk(userId, { attributes: ['referred_by_code'], transaction: tx });
+      candidateReferralCode = refUser?.referred_by_code || null;
+    }
+    const activeReferral = await resolveActiveReferral(candidateReferralCode, tx);
+
     const discountAmount = voucherResult ? voucherResult.discountAmount : 0;
     const netAmount = Math.max(0, baseAmount - discountAmount);
     const isAutoApproved = netAmount === 0;
@@ -398,6 +418,8 @@ async function registerForBatch({
         discount_amount: discountAmount,
         voucher_id: voucherResult?.voucher?.id || null,
         voucher_code: voucherResult?.voucher?.code || null,
+        referral_id: activeReferral?.id || null,
+        referral_code: activeReferral?.code || null,
         unique_code: uniqueCode,
         total_amount: totalAmount,
         package_plan: cleanPlan,
@@ -492,4 +514,5 @@ module.exports = {
   resolvePlanBaseAmount,
   findSuggestedBatch,
   evaluateVoucher,
+  resolveActiveReferral,
 };

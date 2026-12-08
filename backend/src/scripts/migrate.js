@@ -111,6 +111,18 @@ async function migrate() {
       type: DataTypes.STRING(40),
       allowNull: true,
     });
+    await ensureColumn(qi, 'users', 'referred_by_code', {
+      type: DataTypes.STRING(40),
+      allowNull: true,
+    });
+    await ensureColumn(qi, 'payments', 'referral_id', {
+      type: DataTypes.UUID,
+      allowNull: true,
+    });
+    await ensureColumn(qi, 'payments', 'referral_code', {
+      type: DataTypes.STRING(40),
+      allowNull: true,
+    });
     await ensureColumn(qi, 'payments', 'payment_method', {
       type: DataTypes.STRING(30),
       allowNull: false,

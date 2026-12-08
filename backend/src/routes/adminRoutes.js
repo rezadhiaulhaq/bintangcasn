@@ -47,6 +47,12 @@ router.post('/vouchers', requirePermission('MANAGE_BATCHES', 'MANAGE_SETTINGS'),
 router.put('/vouchers/:id', requirePermission('MANAGE_BATCHES', 'MANAGE_SETTINGS'), adminController.updateVoucher);
 router.delete('/vouchers/:id', requirePermission('MANAGE_BATCHES', 'MANAGE_SETTINGS'), adminController.deleteVoucher);
 
+router.get('/referrals', requirePermission('VERIFY_PAYMENTS', 'MANAGE_BATCHES', 'MANAGE_SETTINGS'), adminController.listReferrals);
+router.post('/referrals', requirePermission('VERIFY_PAYMENTS', 'MANAGE_BATCHES', 'MANAGE_SETTINGS'), adminController.createReferral);
+router.put('/referrals/:id', requirePermission('VERIFY_PAYMENTS', 'MANAGE_BATCHES', 'MANAGE_SETTINGS'), adminController.updateReferral);
+router.delete('/referrals/:id', requirePermission('VERIFY_PAYMENTS', 'MANAGE_BATCHES', 'MANAGE_SETTINGS'), adminController.deleteReferral);
+router.get('/referrals/:id/payments', requirePermission('VERIFY_PAYMENTS', 'MANAGE_BATCHES', 'MANAGE_SETTINGS'), adminController.getReferralPayments);
+
 router.get('/payments', requirePermission('VERIFY_PAYMENTS'), adminController.listPayments);
 router.post('/payments/:id/verify', requirePermission('VERIFY_PAYMENTS'), validateBody(verifyPaymentSchema), adminController.verifyPayment);
 router.post('/payments/:id/resend-invoice', requirePermission('VERIFY_PAYMENTS', 'MANAGE_SETTINGS', 'MANAGE_BATCHES'), adminController.resendPaymentInvoice);
