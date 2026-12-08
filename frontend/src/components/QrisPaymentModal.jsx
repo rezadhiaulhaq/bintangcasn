@@ -6,7 +6,6 @@ import {
   Copy,
   Check,
   XCircle,
-  Zap,
   X,
 } from 'lucide-react';
 import QrisDownloadButton, { resolveQrisImageUrl } from './QrisDownloadButton';
@@ -44,8 +43,6 @@ export default function QrisPaymentModal({
   const [uploading, setUploading] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
-  const [gatewayLoading, setGatewayLoading] = useState(false);
-  const [gatewayModal, setGatewayModal] = useState(null);
   const [feedback, setFeedback] = useState(null);
 
   useEffect(() => {
@@ -53,7 +50,6 @@ export default function QrisPaymentModal({
     setPayerNotes(initialPayment?.payer_notes || '');
     setConfirmCancel(false);
     setFeedback(null);
-    setGatewayModal(null);
   }, [initialPayment]);
 
   useEffect(() => {
@@ -137,41 +133,6 @@ export default function QrisPaymentModal({
       setFeedback({ type: 'error', text: err.response?.data?.message || 'Gagal membatalkan reservasi.' });
     } finally {
       setCancelling(false);
-    }
-  };
-
-  const handleGatewayCheckout = async (method) => {
-    setGatewayLoading(true);
-    setFeedback(null);
-    try {
-      const res = await api.post(`/payments/${payment.id}/gateway-checkout`, { method });
-      const data = res.data.data;
-      if (data.checkout_url && !data.simulator) {
-        window.open(data.checkout_url, '_blank', 'noopener,noreferrer');
-      }
-      setGatewayModal(data);
-    } catch (err) {
-      setFeedback({ type: 'error', text: err.response?.data?.message || 'Gagal memproses gateway pembayaran.' });
-    } finally {
-      setGatewayLoading(false);
-    }
-  };
-
-  const handleSimulateGatewayPaid = async () => {
-    setGatewayLoading(true);
-    try {
-      const res = await api.post(`/payments/${payment.id}/simulate-webhook`);
-      setGatewayModal(null);
-      const updated = { ...payment, status: 'PAID' };
-      setPayment(updated);
-      setFeedback({ type: 'success', text: res.data?.message || 'Pembayaran terkonfirmasi otomatis!' });
-      if (onUpdated) {
-        await onUpdated('paid', updated);
-      }
-    } catch (err) {
-      setFeedback({ type: 'error', text: err.response?.data?.message || 'Gagal simulasi pembayaran.' });
-    } finally {
-      setGatewayLoading(false);
     }
   };
 
@@ -335,17 +296,6 @@ export default function QrisPaymentModal({
                       onChange={(e) => handleUploadProof(e.target.files?.[0])}
                     />
                   </label>
-
-                  {qrisInfo?.payment_gateway_enabled !== 'false' && (
-                    <button
-                      type="button"
-                      disabled={gatewayLoading}
-                      onClick={() => handleGatewayCheckout('GATEWAY_VA')}
-                      className="min-h-[42px] px-4 rounded-full bg-[#1E2030] text-white text-xs font-bold hover:bg-slate-800 inline-flex items-center gap-1.5"
-                    >
-                      <Zap className="w-3.5 h-3.5" /> Bayar Instan
-                    </button>
-                  )}
                 </div>
 
                 {payment.status === 'PENDING' && (
@@ -382,66 +332,6 @@ export default function QrisPaymentModal({
           </div>
         </div>
       </div>
-
-      {gatewayModal && (
-        <div className="fixed inset-0 bg-[#1E2030]/70 z-[60] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 border border-slate-200 shadow-2xl">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="font-bold text-lg text-[#1E2030]">Pembayaran Instan</h3>
-              {gatewayModal.provider && (
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#EFF6FF] text-[#1D4ED8] border border-[#DBEAFE]">
-                  {gatewayModal.provider}
-                </span>
-              )}
-            </div>
-            <div className="p-4 rounded-xl bg-[#F4F8FF] border border-[#DBEAFE] space-y-2 text-xs">
-              <div className="flex justify-between gap-2">
-                <span className="text-[#525866]">Referensi</span>
-                <span className="font-telemetry font-bold text-[#1E2030]">{gatewayModal.gateway_reference}</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-[#525866]">Total Tagihan</span>
-                <span className="font-extrabold font-telemetry text-[#1D4ED8] text-sm">
-                  {formatRupiah(gatewayModal.amount ?? payment.total_amount)}
-                </span>
-              </div>
-              {gatewayModal.va_number && (
-                <div className="flex justify-between gap-2">
-                  <span className="text-[#525866]">Nomor Virtual Account</span>
-                  <span className="font-telemetry font-bold text-[#1E2030]">{gatewayModal.va_number}</span>
-                </div>
-              )}
-              {gatewayModal.checkout_url && (
-                <a
-                  href={gatewayModal.checkout_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-[#2563EB] font-bold underline block pt-1"
-                >
-                  Buka Halaman Pembayaran →
-                </a>
-              )}
-            </div>
-            {gatewayModal.simulator && (
-              <button
-                type="button"
-                disabled={gatewayLoading}
-                onClick={handleSimulateGatewayPaid}
-                className="w-full min-h-[44px] rounded-full bg-[#15803D] text-white font-bold text-sm hover:opacity-95"
-              >
-                {gatewayLoading ? 'Memproses...' : 'Simulasikan Pembayaran Berhasil (Auto-Approve)'}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setGatewayModal(null)}
-              className="w-full min-h-[40px] rounded-full border border-slate-200 text-xs font-bold text-[#525866]"
-            >
-              Tutup
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

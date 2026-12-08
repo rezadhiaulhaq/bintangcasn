@@ -272,6 +272,14 @@ async function startGatewayCheckout(req, res) {
       return res.status(400).json({ success: false, message: 'Batas waktu reservasi telah berakhir.' });
     }
 
+    const cfg = await gatewayService.getGatewayConfig();
+    if (!cfg.enabled || (cfg.provider === 'SANDBOX_SIMULATOR' && process.env.NODE_ENV === 'production')) {
+      return res.status(403).json({
+        success: false,
+        message: 'Pembayaran otomatis tidak aktif. Silakan bayar via QRIS dan unggah bukti transfer.',
+      });
+    }
+
     const checkout = await gatewayService.createGatewayCheckout({
       payment,
       user: payment.user,
@@ -287,6 +295,9 @@ async function startGatewayCheckout(req, res) {
 async function handleGatewayWebhook(req, res) {
   try {
     const provider = req.params.provider || 'SANDBOX_SIMULATOR';
+    if (String(provider).toUpperCase() === 'SANDBOX_SIMULATOR' && process.env.NODE_ENV === 'production') {
+      return res.status(403).json({ success: false, message: 'Sandbox webhook dinonaktifkan di production.' });
+    }
     const cfg = await gatewayService.getGatewayConfig();
     const isValidSig = gatewayService.verifyWebhookSignature(provider, req, cfg);
     if (!isValidSig) {
@@ -315,8 +326,8 @@ async function handleGatewayWebhook(req, res) {
 async function simulateGatewaySettlement(req, res) {
   try {
     const cfg = await gatewayService.getGatewayConfig();
-    if (cfg.provider !== 'SANDBOX_SIMULATOR' && process.env.NODE_ENV === 'production') {
-      return res.status(403).json({ success: false, message: 'Simulasi hanya tersedia pada mode SANDBOX_SIMULATOR.' });
+    if (process.env.NODE_ENV === 'production' || cfg.provider !== 'SANDBOX_SIMULATOR') {
+      return res.status(403).json({ success: false, message: 'Simulasi pembayaran dinonaktifkan di lingkungan production.' });
     }
     const payment = await Payment.findOne({ where: { id: req.params.id, user_id: req.user.id } });
     if (!payment) return res.status(404).json({ success: false, message: 'Transaksi tidak ditemukan.' });
