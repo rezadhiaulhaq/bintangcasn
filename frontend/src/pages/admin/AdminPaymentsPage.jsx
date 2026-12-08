@@ -187,6 +187,7 @@ export default function AdminPaymentsPage() {
                 <th className="p-4">Peserta</th>
                 <th className="p-4">Batch</th>
                 <th className="p-4">Nominal Unik</th>
+                <th className="p-4">Sumber</th>
                 <th className="p-4">Bukti</th>
                 <th className="p-4">Status</th>
                 <th className="p-4">Aksi</th>
@@ -194,7 +195,7 @@ export default function AdminPaymentsPage() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {payments.length === 0 ? (
-                <tr><td colSpan="7" className="p-8 text-center text-slate-500">Belum ada transaksi pembayaran.</td></tr>
+                <tr><td colSpan="8" className="p-8 text-center text-slate-500">Belum ada transaksi pembayaran.</td></tr>
               ) : payments.map((p) => (
                 <tr key={p.id}>
                   <td className="p-4 font-mono text-xs">{p.transaction_code}</td>
@@ -205,6 +206,20 @@ export default function AdminPaymentsPage() {
                   </td>
                   <td className="p-4 text-xs">{p.batch?.name} ({p.batch?.exam_date})</td>
                   <td className="p-4 font-bold text-blue-700">{formatRupiah(p.total_amount)}</td>
+                  <td className="p-4">
+                    {p.referral_code ? (
+                      <div className="space-y-0.5">
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold font-telemetry bg-[#EFF6FF] text-[#1D4ED8] border border-[#DBEAFE]">
+                          {p.referral_code}
+                        </span>
+                        {p.referral?.owner_name && (
+                          <p className="text-[11px] text-slate-500">{p.referral.owner_name}</p>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-xs text-slate-300">-</span>
+                    )}
+                  </td>
                   <td className="p-4">
                     {p.proof_image_url ? (
                       <button onClick={() => setPreviewPaymentId(p.id)} className="text-xs text-blue-600 underline font-semibold">
@@ -286,6 +301,13 @@ export default function AdminPaymentsPage() {
                 <p><strong>Kode:</strong> <span className="font-mono">{verifyModal.payment.transaction_code}</span></p>
                 <p><strong>Peserta:</strong> {verifyModal.payment.user?.full_name} ({verifyModal.payment.user?.email})</p>
                 <p><strong>Nominal Unik:</strong> <span className="text-blue-700 font-bold">{formatRupiah(verifyModal.payment.total_amount)}</span></p>
+                {verifyModal.payment.referral_code && (
+                  <p>
+                    <strong>Sumber Referal:</strong>{' '}
+                    <span className="font-mono font-bold text-[#1D4ED8]">{verifyModal.payment.referral_code}</span>
+                    {verifyModal.payment.referral?.owner_name ? ` (${verifyModal.payment.referral.owner_name})` : ''}
+                  </p>
+                )}
                 {verifyModal.payment.payer_notes && <p><strong>Catatan Peserta:</strong> {verifyModal.payment.payer_notes}</p>}
               </div>
 

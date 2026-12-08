@@ -10,11 +10,13 @@ import {
 import api, { BASE_ORIGIN } from '../services/api';
 import { getSocket } from '../services/socket';
 import { formatRupiah, formatSeconds, formatTimeShort } from '../utils/formatters';
+import { getStoredReferralCode } from '../utils/referral';
 import { useAuth } from '../contexts/AuthContext';
 import CustomSelect, { buildBatchSelectOption } from '../components/CustomSelect';
 import PublicNavbar from '../components/PublicNavbar';
 import BrandLogo from '../components/BrandLogo';
 import QrisDownloadButton from '../components/QrisDownloadButton';
+import ProofUploadConfirm from '../components/ProofUploadConfirm';
 
 const SKD_PREVIEW_ITEMS = [
   {
@@ -485,6 +487,7 @@ export default function LandingPage() {
         formation_track: bookingFormation,
         package_plan: selectedPlan,
         voucher_code: bookingVoucher.trim() || null,
+        referral_code: getStoredReferralCode() || null,
       });
       const data = res.data.data;
       establishSession(data);
@@ -2035,18 +2038,13 @@ export default function LandingPage() {
                                   placeholder="Misal: Transfer dari BCA / DANA"
                                   className="w-full min-h-[42px] px-3.5 rounded-xl border border-slate-200 text-xs"
                                 />
-                                <div className="flex flex-wrap gap-2">
-                                  <label className="cursor-pointer inline-flex items-center justify-center gap-1.5 min-h-[44px] px-5 rounded-full bg-[#2563EB] text-white text-xs font-bold hover:bg-[#1D4ED8]">
-                                    <Upload className="w-4 h-4" aria-hidden="true" />
-                                    <span>{uploadingProof ? 'Mengunggah...' : 'Unggah Bukti Transfer'}</span>
-                                    <input
-                                      type="file"
-                                      accept="image/*"
-                                      className="hidden"
-                                      onChange={(e) => handleUploadProof(e.target.files?.[0])}
-                                    />
-                                  </label>
-                                </div>
+                                <ProofUploadConfirm
+                                  uploading={uploadingProof}
+                                  totalAmount={payment?.total_amount}
+                                  payerNotes={payerNotes}
+                                  buttonLabel="Unggah Bukti Transfer"
+                                  onConfirmUpload={handleUploadProof}
+                                />
                               </div>
                             )}
 
@@ -2154,9 +2152,9 @@ export default function LandingPage() {
                         value={bookingFormation}
                         onChange={setBookingFormation}
                         options={[
-                          { value: 'UMUM', label: 'Umum (PG 65 / 80 / 166)' },
-                          { value: 'CUMLAUDE', label: 'Cumlaude / Diaspora (TIU 85)' },
-                          { value: 'DISABILITAS_PAPUA', label: 'Disabilitas / Putra Papua (TIU 60)' },
+                          { value: 'UMUM', label: 'Umum' },
+                          { value: 'CUMLAUDE', label: 'Cumlaude' },
+                          { value: 'DISABILITAS_PAPUA', label: 'Disabilitas / Putra-Putri Papua' },
                         ]}
                       />
                     </div>

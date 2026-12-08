@@ -1,6 +1,7 @@
-import React, { Component, Suspense, lazy } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import React, { Component, Suspense, lazy, useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { captureReferralFromSearch } from './utils/referral';
 import LandingPage from './pages/LandingPage';
 import { LoginPage, RegisterPage, VerifyEmailPage, ForgotPasswordPage, ResetPasswordPage } from './pages/AuthPages';
 
@@ -59,6 +60,7 @@ const ParticipantProfilePage = lazy(() => import('./pages/participant/Participan
 const AdminOverviewPage = lazy(() => import('./pages/admin/AdminOverviewPage'));
 const AdminAnalyticsPage = lazy(() => import('./pages/admin/AdminAnalyticsPage'));
 const AdminPaymentsPage = lazy(() => import('./pages/admin/AdminPaymentsPage'));
+const AdminReferralsPage = lazy(() => import('./pages/admin/AdminReferralsPage'));
 const AdminBatchesPage = lazy(() => import('./pages/admin/AdminBatchesPage'));
 const AdminPackagesPage = lazy(() => import('./pages/admin/AdminPackagesPage'));
 const AdminModulesPage = lazy(() => import('./pages/admin/AdminModulesPage'));
@@ -92,11 +94,20 @@ function ProtectedRoute({ children, adminOnly = false, allowWhenPendingLocked = 
   return children;
 }
 
+function ReferralTracker() {
+  const location = useLocation();
+  useEffect(() => {
+    captureReferralFromSearch(location.search);
+  }, [location.search]);
+  return null;
+}
+
 export default function App() {
   return (
     <AppErrorBoundary>
       <AuthProvider>
         <BrowserRouter>
+          <ReferralTracker />
           <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-slate-600">Memuat halaman...</div>}>
         <Routes>
           <Route path="/" element={<LandingPage />} />
@@ -124,6 +135,7 @@ export default function App() {
           <Route path="/admin" element={<ProtectedRoute adminOnly><AdminOverviewPage /></ProtectedRoute>} />
           <Route path="/admin/analytics" element={<ProtectedRoute adminOnly><AdminAnalyticsPage /></ProtectedRoute>} />
           <Route path="/admin/payments" element={<ProtectedRoute adminOnly><AdminPaymentsPage /></ProtectedRoute>} />
+          <Route path="/admin/referrals" element={<ProtectedRoute adminOnly><AdminReferralsPage /></ProtectedRoute>} />
           <Route path="/admin/batches" element={<ProtectedRoute adminOnly><AdminBatchesPage /></ProtectedRoute>} />
           <Route path="/admin/packages" element={<ProtectedRoute adminOnly><AdminPackagesPage /></ProtectedRoute>} />
           <Route path="/admin/modules" element={<ProtectedRoute adminOnly><AdminModulesPage /></ProtectedRoute>} />

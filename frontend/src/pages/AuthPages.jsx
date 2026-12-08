@@ -10,10 +10,12 @@ import {
 import api, { BASE_ORIGIN } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import { formatRupiah, formatTimeShort, formatSeconds } from '../utils/formatters';
+import { getStoredReferralCode } from '../utils/referral';
 import CustomSelect, { buildBatchSelectOption } from '../components/CustomSelect';
 import PublicNavbar from '../components/PublicNavbar';
 import BrandLogo from '../components/BrandLogo';
 import QrisDownloadButton from '../components/QrisDownloadButton';
+import ProofUploadConfirm from '../components/ProofUploadConfirm';
 
 const loginSchema = z.object({
   email: z.string().email('Email tidak valid'),
@@ -270,6 +272,7 @@ export function RegisterPage() {
         formation_track: formationTrack,
         package_plan: selectedPlan,
         voucher_code: voucherCode.trim() || null,
+        referral_code: getStoredReferralCode() || null,
       });
       const data = res.data.data;
       establishSession(data);
@@ -411,13 +414,13 @@ export function RegisterPage() {
                         placeholder="Catatan pengirim / nama e-wallet (opsional)"
                         className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
                       />
-                      <div className="flex flex-wrap gap-2">
-                        <label className="cursor-pointer inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700">
-                          <Upload className="w-4 h-4" />
-                          {uploadingProof ? 'Mengunggah...' : 'Unggah Bukti Transfer'}
-                          <input type="file" accept="image/*" className="hidden" onChange={(e) => handleUploadProof(e.target.files[0])} />
-                        </label>
-                      </div>
+                      <ProofUploadConfirm
+                        uploading={uploadingProof}
+                        totalAmount={payment?.total_amount}
+                        payerNotes={payerNotes}
+                        buttonLabel="Unggah Bukti Transfer"
+                        onConfirmUpload={handleUploadProof}
+                      />
                     </div>
                   )}
 
@@ -588,9 +591,9 @@ export function RegisterPage() {
                     value={formationTrack}
                     onChange={setFormationTrack}
                     options={[
-                      { value: 'UMUM', label: 'Umum (PG: TWK 65, TIU 80, TKP 166)' },
-                      { value: 'CUMLAUDE', label: 'Cumlaude (PG: TIU 85, Total 311)' },
-                      { value: 'DISABILITAS_PAPUA', label: 'Disabilitas / Putra-Putri Papua (TIU 60, Total 286)' },
+                      { value: 'UMUM', label: 'Umum' },
+                      { value: 'CUMLAUDE', label: 'Cumlaude' },
+                      { value: 'DISABILITAS_PAPUA', label: 'Disabilitas / Putra-Putri Papua' },
                     ]}
                   />
                 </div>

@@ -11,6 +11,7 @@ import api from '../../services/api';
 import { getSocket } from '../../services/socket';
 import { useAuth } from '../../contexts/AuthContext';
 import { formatRupiah, formatTimeShort, computeBatchWindowMs } from '../../utils/formatters';
+import { getStoredReferralCode } from '../../utils/referral';
 import { participantNav } from './participantNav';
 
 function getSeatBadge(remaining) {
@@ -150,6 +151,7 @@ export default function BatchSchedulePage() {
         formation_track: regModal.formation_track,
         package_plan: regModal.package_plan || 'REGULER',
         voucher_code: regModal.voucher_code.trim() || null,
+        referral_code: getStoredReferralCode() || null,
       });
       const result = res.data?.data || {};
       setRegModal(null);
@@ -758,9 +760,9 @@ export default function BatchSchedulePage() {
                   value={regModal.formation_track}
                   onChange={(val) => setRegModal((m) => ({ ...m, formation_track: val }))}
                   options={[
-                    { value: 'UMUM', label: 'Umum / Reguler (TWK 65, TIU 80, TKP 166)' },
-                    { value: 'CUMLAUDE', label: 'Cumlaude (TIU 85, Total 311)' },
-                    { value: 'DISABILITAS_PAPUA', label: 'Disabilitas / Putra-Putri Papua (TIU 60, Total 286)' },
+                    { value: 'UMUM', label: 'Umum' },
+                    { value: 'CUMLAUDE', label: 'Cumlaude' },
+                    { value: 'DISABILITAS_PAPUA', label: 'Disabilitas / Putra-Putri Papua' },
                   ]}
                 />
               </div>

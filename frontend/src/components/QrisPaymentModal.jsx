@@ -2,13 +2,13 @@ import React, { useEffect, useState } from 'react';
 import {
   Clock,
   CheckCircle2,
-  Upload,
   Copy,
   Check,
   XCircle,
   X,
 } from 'lucide-react';
 import QrisDownloadButton, { resolveQrisImageUrl } from './QrisDownloadButton';
+import ProofUploadConfirm from './ProofUploadConfirm';
 import api from '../services/api';
 import { formatRupiah, formatSeconds, formatTimeShort } from '../utils/formatters';
 
@@ -284,19 +284,13 @@ export default function QrisPaymentModal({
                   className="w-full min-h-[42px] px-3.5 rounded-xl border border-slate-200 bg-white text-xs outline-none focus:border-[#2563EB]"
                 />
 
-                <div className="flex flex-wrap gap-2">
-                  <label className="flex-1 min-h-[42px] cursor-pointer inline-flex items-center justify-center gap-2 px-4 rounded-full bg-[#2563EB] text-white text-xs font-bold hover:bg-[#1D4ED8] transition-colors">
-                    <Upload className="w-4 h-4" />
-                    <span>{uploading ? 'Mengunggah...' : 'Unggah Bukti'}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      disabled={uploading}
-                      className="hidden"
-                      onChange={(e) => handleUploadProof(e.target.files?.[0])}
-                    />
-                  </label>
-                </div>
+                <ProofUploadConfirm
+                  uploading={uploading}
+                  totalAmount={payment.total_amount}
+                  payerNotes={payerNotes}
+                  buttonLabel="Unggah Bukti Transfer"
+                  onConfirmUpload={handleUploadProof}
+                />
 
                 {payment.status === 'PENDING' && (
                   confirmCancel ? (
