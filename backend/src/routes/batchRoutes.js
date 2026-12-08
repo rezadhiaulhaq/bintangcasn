@@ -1,9 +1,11 @@
 const express = require('express');
 const batchController = require('../controllers/batchController');
+const adminController = require('../controllers/adminController');
 const { authenticate, requireVerifiedEmail } = require('../middlewares/auth');
 
 const router = express.Router();
 
+router.get('/public/referral-report/:code', adminController.getPublicReferralReport);
 router.get('/periods', batchController.getPeriods);
 router.get('/landing-packages', batchController.getLandingPackages);
 router.get('/batches', batchController.getBatches);

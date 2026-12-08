@@ -77,6 +77,7 @@ const ExamResultPage = lazy(() => import('./pages/ExamResultPage'));
 const RankingPage = lazy(() => import('./pages/RankingPage'));
 const DrillingPage = lazy(() => import('./pages/DrillingPage'));
 const VerifyCertificatePage = lazy(() => import('./pages/VerifyCertificatePage'));
+const ReferralReportPage = lazy(() => import('./pages/ReferralReportPage'));
 
 function ProtectedRoute({ children, adminOnly = false, allowWhenPendingLocked = false }) {
   const { user, loading, isAdmin, participantAccess } = useAuth();
@@ -117,6 +118,7 @@ export default function App() {
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/verify-certificate/:attemptId" element={<VerifyCertificatePage />} />
+          <Route path="/referral-report/:code" element={<ReferralReportPage />} />
 
           {/* Participant Routes */}
           <Route path="/dashboard" element={<ProtectedRoute allowWhenPendingLocked><ParticipantOverview /></ProtectedRoute>} />

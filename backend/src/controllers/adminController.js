@@ -1672,6 +1672,43 @@ function parseCommissionPercent(raw) {
   return Math.round(num * 100) / 100;
 }
 
+function signReferralReportToken(referral) {
+  return crypto
+    .createHmac('sha256', env.jwt.secret)
+    .update(`ref-report:${referral.id}:${referral.code}`)
+    .digest('hex')
+    .slice(0, 16);
+}
+
+function verifyReferralReportToken(referral, providedKey) {
+  const expected = signReferralReportToken(referral);
+  const actual = String(providedKey || '').trim();
+  if (actual.length !== expected.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(actual), Buffer.from(expected));
+}
+
+function maskPersonName(raw) {
+  const clean = String(raw || '').trim();
+  if (!clean) return 'Peserta';
+  return clean
+    .split(/\s+/)
+    .map((part, idx) => {
+      if (idx === 0) {
+        return part.length <= 2 ? `${part[0]}*` : `${part.slice(0, 2)}${'*'.repeat(Math.min(4, part.length - 2))}`;
+      }
+      return `${part[0]}.`;
+    })
+    .join(' ');
+}
+
+function maskEmailAddress(raw) {
+  const clean = String(raw || '').trim();
+  const [local, domain] = clean.split('@');
+  if (!local || !domain) return '***';
+  const head = local.length <= 2 ? local[0] : local.slice(0, 2);
+  return `${head}***@${domain}`;
+}
+
 async function listReferrals(req, res) {
   try {
     const referrals = await Referral.findAll({ order: [['created_at', 'DESC']] });
@@ -1713,6 +1750,7 @@ async function listReferrals(req, res) {
         counts: stats.counts,
         paid_revenue: stats.paid_revenue,
         estimated_commission: estimatedCommission,
+        report_token: signReferralReportToken(r),
       };
     });
 
@@ -1905,6 +1943,103 @@ async function getReferralPayments(req, res) {
     });
   } catch (err) {
     return res.status(500).json({ success: false, message: 'Gagal memuat detail transaksi referal.' });
+  }
+}
+
+async function getPublicReferralReport(req, res) {
+  try {
+    const cleanCode = normalizeReferralCode(req.params.code);
+    if (!cleanCode) {
+      return res.status(400).json({ success: false, message: 'Kode referal tidak valid.' });
+    }
+    const referral = await Referral.findOne({ where: { code: cleanCode } });
+    if (!referral) {
+      return res.status(404).json({ success: false, message: 'Kode referal tidak ditemukan.' });
+    }
+    if (!verifyReferralReportToken(referral, req.query?.key)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Link laporan referal tidak valid atau tidak memiliki izin akses.',
+      });
+    }
+
+    const baseWhere = {
+      [Op.or]: [{ referral_id: referral.id }, { referral_code: referral.code }],
+    };
+
+    const [registeredUsersCount, statusRows, recentPayments] = await Promise.all([
+      User.count({ where: { referred_by_code: referral.code } }),
+      Payment.findAll({
+        where: baseWhere,
+        attributes: [
+          'status',
+          [fn('COUNT', col('id')), 'cnt'],
+          [fn('SUM', col('total_amount')), 'sum_amount'],
+        ],
+        group: ['status'],
+        raw: true,
+      }),
+      Payment.findAll({
+        where: baseWhere,
+        include: [
+          { model: User, as: 'user', attributes: ['id', 'full_name', 'email'] },
+          { model: ExamBatch, as: 'batch', attributes: ['id', 'name'] },
+        ],
+        order: [['created_at', 'DESC']],
+        limit: 50,
+      }),
+    ]);
+
+    const counts = createEmptyStatusCounts();
+    let paidRevenue = 0;
+    for (const row of statusRows) {
+      const cnt = Number(row.cnt || 0);
+      counts.total += cnt;
+      if (Object.prototype.hasOwnProperty.call(counts, row.status)) {
+        counts[row.status] += cnt;
+      }
+      if (row.status === 'PAID') {
+        paidRevenue += Number(row.sum_amount || 0);
+      }
+    }
+
+    const pct = Number(referral.commission_percent || 0);
+    const estimatedCommission = Math.round(paidRevenue * (pct / 100));
+
+    const items = recentPayments.map((p) => ({
+      id: p.id,
+      transaction_code: p.transaction_code,
+      participant_name: maskPersonName(p.user?.full_name),
+      participant_email: maskEmailAddress(p.user?.email),
+      batch_name: p.batch?.name || '-',
+      package_plan: p.package_plan || 'REGULER',
+      status: p.status,
+      total_amount: Number(p.total_amount || 0),
+      created_at: p.created_at,
+      paid_at: p.paid_at,
+    }));
+
+    return res.json({
+      success: true,
+      data: {
+        referral: {
+          code: referral.code,
+          owner_name: referral.owner_name,
+          description: referral.description,
+          commission_percent: pct,
+          is_active: referral.is_active,
+        },
+        registered_users: registeredUsersCount,
+        counts,
+        paid_revenue: paidRevenue,
+        estimated_commission: estimatedCommission,
+        items,
+        generated_at: new Date().toISOString(),
+      },
+    });
+  } catch (err) {
+    console.error('Public referral report error:', err);
+    return res.status(500).json({ success: false, message: 'Gagal memuat laporan referal.' });
   }
 }
 
@@ -2287,6 +2422,7 @@ module.exports = {
   updateReferral,
   deleteReferral,
   getReferralPayments,
+  getPublicReferralReport,
   broadcastAnnouncement,
   clearActiveAnnouncement,
   getLandingPackagesAdmin,

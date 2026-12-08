@@ -39,6 +39,7 @@ export default function AdminReferralsPage() {
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
+  const [copiedReportId, setCopiedReportId] = useState(null);
 
   // Privacy visibility toggles (hidden as *** by default)
   const [showAllAmounts, setShowAllAmounts] = useState(false);
@@ -136,6 +137,19 @@ export default function AdminReferralsPage() {
       setTimeout(() => setCopiedId((cur) => (cur === refObj.id ? null : cur)), 2000);
     } catch {
       setFeedback({ type: 'info', text: `Salin link manual: ${link}` });
+    }
+  };
+
+  const handleCopyReportLink = async (refObj) => {
+    if (!refObj.report_token) return;
+    const origin = window.location.origin;
+    const link = `${origin}/referral-report/${refObj.code}?key=${refObj.report_token}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopiedReportId(refObj.id);
+      setTimeout(() => setCopiedReportId((cur) => (cur === refObj.id ? null : cur)), 2000);
+    } catch {
+      setFeedback({ type: 'info', text: `Salin link laporan manual: ${link}` });
     }
   };
 
@@ -294,6 +308,16 @@ export default function AdminReferralsPage() {
                           >
                             {copiedId === r.id ? <><Check className="w-3.5 h-3.5 text-[#15803D]" /> Tersalin</> : <><Copy className="w-3.5 h-3.5" /> Salin</>}
                           </button>
+                          {r.report_token && (
+                            <button
+                              type="button"
+                              onClick={() => handleCopyReportLink(r)}
+                              title="Salin link laporan khusus mitra/pengiklan"
+                              className="shrink-0 px-2.5 py-1 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] text-xs font-bold text-[#1D4ED8] hover:bg-[#DBEAFE] inline-flex items-center gap-1"
+                            >
+                              {copiedReportId === r.id ? <><Check className="w-3.5 h-3.5 text-[#15803D]" /> Link Laporan</> : <><Copy className="w-3.5 h-3.5" /> Laporan</>}
+                            </button>
+                          )}
                         </div>
                       </td>
                       <td className="p-4">
