@@ -139,6 +139,11 @@ export function RegisterPage() {
   const [uploadingProof, setUploadingProof] = useState(false);
   const [proofUploaded, setProofUploaded] = useState(false);
   const [payerNotes, setPayerNotes] = useState('');
+  const [emailOtp, setEmailOtp] = useState('');
+  const [otpSentEmail, setOtpSentEmail] = useState('');
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpCooldown, setOtpCooldown] = useState(0);
+  const [otpFeedback, setOtpFeedback] = useState('');
   const startedFormTrackedRef = React.useRef(false);
 
   const trackRegisterEvent = (payload) => {
@@ -165,9 +170,10 @@ export function RegisterPage() {
     trackRegisterEvent({ viewed_form: true });
   }, []);
 
-  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({
+  const { register, handleSubmit, watch, getValues, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(registerSchema),
   });
+  const watchedEmail = watch('email') || '';
   const location = useLocation();
   const [referralState, setReferralState] = useState(() => getInitialReferralState());
   const [referralCode, setReferralCode] = useState(referralState.code);
@@ -271,15 +277,60 @@ export function RegisterPage() {
     }
   };
 
+  useEffect(() => {
+    if (otpCooldown <= 0) return undefined;
+    const t = setTimeout(() => setOtpCooldown((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [otpCooldown]);
+
+  const handleSendOtp = async (overrideEmail, overrideName) => {
+    const rawEmail = overrideEmail ?? getValues('email') ?? '';
+    const normalizedEmail = String(rawEmail).trim().toLowerCase();
+    setError('');
+    setOtpFeedback('');
+    if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      setError('Masukkan alamat email yang valid terlebih dahulu.');
+      return false;
+    }
+    setOtpSending(true);
+    try {
+      const res = await api.post('/auth/send-register-otp', {
+        email: normalizedEmail,
+        full_name: String(overrideName ?? getValues('full_name') ?? '').trim() || undefined,
+      });
+      setOtpSentEmail(normalizedEmail);
+      setOtpCooldown(45);
+      setOtpFeedback(res.data?.message || `Kode OTP 6 digit dikirim ke ${normalizedEmail}.`);
+      return true;
+    } catch (err) {
+      setError(err.response?.data?.message || 'Gagal mengirim kode OTP ke email.');
+      return false;
+    } finally {
+      setOtpSending(false);
+    }
+  };
+
   const onSubmit = async (values) => {
     setError('');
     if (!selectedBatchId) {
       setError('Pilih jadwal batch tryout terlebih dahulu.');
       return;
     }
+    const normalizedEmail = String(values.email || '').trim().toLowerCase();
+    if (otpSentEmail !== normalizedEmail) {
+      await handleSendOtp(normalizedEmail, values.full_name);
+      return;
+    }
+    const cleanOtp = emailOtp.replace(/\D/g, '').slice(0, 6);
+    if (cleanOtp.length !== 6) {
+      setError('Masukkan 6 digit kode OTP yang dikirim ke email Anda.');
+      return;
+    }
     try {
       const res = await api.post('/auth/register-and-buy', {
         ...values,
+        email: normalizedEmail,
+        email_otp: cleanOtp,
         batch_id: selectedBatchId,
         formation_track: formationTrack,
         package_plan: selectedPlan,
@@ -489,10 +540,49 @@ export function RegisterPage() {
                 {errors.full_name && <p className="text-xs text-[#B91C1C] mt-1">{errors.full_name.message}</p>}
               </div>
               <div>
-                <label htmlFor="reg-email" className="block text-xs font-bold text-[#1E2030] mb-1.5">Email</label>
-                <input id="reg-email" {...register('email')} type="email" className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-white text-sm focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 outline-none" placeholder="email@domain.com" />
+                <label htmlFor="reg-email" className="block text-xs font-bold text-[#1E2030] mb-1.5">Email Aktif (Wajib Verifikasi OTP)</label>
+                <div className="flex gap-2">
+                  <input
+                    id="reg-email"
+                    {...register('email', {
+                      onChange: (e) => {
+                        if (e.target.value.trim().toLowerCase() !== otpSentEmail) {
+                          setEmailOtp('');
+                          setOtpFeedback('');
+                        }
+                      },
+                    })}
+                    type="email"
+                    className="flex-1 min-w-0 min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-white text-sm focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 outline-none"
+                    placeholder="email@domain.com"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleSendOtp()}
+                    disabled={otpSending || otpCooldown > 0 || !watchedEmail.trim()}
+                    className="shrink-0 min-h-[44px] px-3.5 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] text-xs font-bold hover:bg-[#DBEAFE] disabled:opacity-50"
+                  >
+                    {otpSending ? 'Mengirim...' : otpCooldown > 0 ? `Ulang (${otpCooldown}d)` : 'Kirim OTP'}
+                  </button>
+                </div>
                 {errors.email && <p className="text-xs text-[#B91C1C] mt-1">{errors.email.message}</p>}
+                {otpFeedback && <p className="text-xs text-[#15803D] font-semibold mt-1">{otpFeedback}</p>}
               </div>
+              {otpSentEmail && otpSentEmail === watchedEmail.trim().toLowerCase() && (
+                <div>
+                  <label htmlFor="reg-email-otp" className="block text-xs font-bold text-[#1E2030] mb-1.5">Kode OTP Email (6 Digit)</label>
+                  <input
+                    id="reg-email-otp"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={emailOtp}
+                    onChange={(e) => setEmailOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="Masukkan 6 angka OTP dari inbox/spam"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF]/50 text-sm font-telemetry font-bold tracking-[0.25em] text-[#1D4ED8] focus:border-[#2563EB] outline-none"
+                  />
+                </div>
+              )}
               <div>
                 <label htmlFor="reg-whatsapp" className="block text-xs font-bold text-[#1E2030] mb-1.5">Nomor WhatsApp</label>
                 <input id="reg-whatsapp" {...register('whatsapp')} className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-white text-sm font-telemetry focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 outline-none" placeholder="08xxxxxxxxxx" />

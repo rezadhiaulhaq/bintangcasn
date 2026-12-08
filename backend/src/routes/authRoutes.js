@@ -19,6 +19,7 @@ const authActionLimiter = rateLimit({
 });
 
 router.post('/register', authActionLimiter, validateBody(authController.registerSchema), authController.register);
+router.post('/send-register-otp', authActionLimiter, validateBody(authController.sendRegisterOtpSchema), authController.sendRegisterOtp);
 router.post('/register-and-buy', authActionLimiter, validateBody(authController.registerAndBuySchema), authController.registerAndBuy);
 router.get('/verify-email', authController.verifyEmail);
 router.post('/verify-email', authController.verifyEmail);

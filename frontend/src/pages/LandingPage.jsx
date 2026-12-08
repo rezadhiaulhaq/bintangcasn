@@ -193,6 +193,11 @@ export default function LandingPage() {
   });
   const [bookingSubmitting, setBookingSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState('');
+  const [emailOtp, setEmailOtp] = useState('');
+  const [otpSentEmail, setOtpSentEmail] = useState('');
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpCooldown, setOtpCooldown] = useState(0);
+  const [otpFeedback, setOtpFeedback] = useState('');
   const [checkoutResult, setCheckoutResult] = useState(null);
   const [copiedNominal, setCopiedNominal] = useState(false);
   const [nowMs, setNowMs] = useState(Date.now());
@@ -459,6 +464,38 @@ export default function LandingPage() {
     }
   };
 
+  useEffect(() => {
+    if (otpCooldown <= 0) return undefined;
+    const t = setTimeout(() => setOtpCooldown((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [otpCooldown]);
+
+  const handleSendBookingOtp = async () => {
+    const normalizedEmail = bookingForm.email.trim().toLowerCase();
+    setBookingError('');
+    setOtpFeedback('');
+    if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      setBookingError('Masukkan alamat email yang valid terlebih dahulu.');
+      return false;
+    }
+    setOtpSending(true);
+    try {
+      const res = await api.post('/auth/send-register-otp', {
+        email: normalizedEmail,
+        full_name: bookingForm.full_name.trim() || undefined,
+      });
+      setOtpSentEmail(normalizedEmail);
+      setOtpCooldown(45);
+      setOtpFeedback(res.data?.message || `Kode OTP 6 digit dikirim ke ${normalizedEmail}.`);
+      return true;
+    } catch (err) {
+      setBookingError(err.response?.data?.message || 'Gagal mengirim kode OTP ke email.');
+      return false;
+    } finally {
+      setOtpSending(false);
+    }
+  };
+
   const handleBookingSubmit = async (e) => {
     e.preventDefault();
     setBookingError('');
@@ -466,7 +503,8 @@ export default function LandingPage() {
       setBookingError('Nama lengkap minimal 3 karakter.');
       return;
     }
-    if (!bookingForm.email.trim()) {
+    const normalizedEmail = bookingForm.email.trim().toLowerCase();
+    if (!normalizedEmail) {
       setBookingError('Email wajib diisi.');
       return;
     }
@@ -487,14 +525,26 @@ export default function LandingPage() {
       return;
     }
 
+    if (otpSentEmail !== normalizedEmail) {
+      await handleSendBookingOtp();
+      return;
+    }
+
+    const cleanOtp = emailOtp.replace(/\D/g, '').slice(0, 6);
+    if (cleanOtp.length !== 6) {
+      setBookingError('Masukkan 6 digit kode OTP yang dikirim ke email Anda.');
+      return;
+    }
+
     setBookingSubmitting(true);
     try {
       const res = await api.post('/auth/register-and-buy', {
         full_name: bookingForm.full_name.trim(),
-        email: bookingForm.email.trim(),
+        email: normalizedEmail,
         whatsapp: bookingForm.whatsapp.trim(),
         password: bookingForm.password,
         confirm_password: bookingForm.confirm_password,
+        email_otp: cleanOtp,
         batch_id: selectedBookingBatch.id,
         formation_track: bookingFormation,
         package_plan: selectedPlan,
@@ -2250,20 +2300,57 @@ export default function LandingPage() {
                       />
                     </div>
 
-                    <div>
+                    <div className="sm:col-span-2">
                       <label htmlFor="booking-email" className="block text-xs font-bold text-[#1E2030] mb-1.5">
-                        Email Aktif
+                        Email Aktif (Wajib Verifikasi OTP)
                       </label>
-                      <input
-                        id="booking-email"
-                        type="email"
-                        value={bookingForm.email}
-                        onChange={(e) => setBookingForm((f) => ({ ...f, email: e.target.value }))}
-                        placeholder="email@domain.com"
-                        className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 text-xs sm:text-sm"
-                        required
-                      />
+                      <div className="flex gap-2">
+                        <input
+                          id="booking-email"
+                          type="email"
+                          value={bookingForm.email}
+                          onChange={(e) => {
+                            const nextEmail = e.target.value;
+                            setBookingForm((f) => ({ ...f, email: nextEmail }));
+                            if (nextEmail.trim().toLowerCase() !== otpSentEmail) {
+                              setEmailOtp('');
+                              setOtpFeedback('');
+                            }
+                          }}
+                          placeholder="email@domain.com"
+                          className="flex-1 min-w-0 min-h-[44px] px-3.5 rounded-xl border border-slate-200 text-xs sm:text-sm"
+                          required
+                        />
+                        <button
+                          type="button"
+                          onClick={handleSendBookingOtp}
+                          disabled={otpSending || otpCooldown > 0 || !bookingForm.email.trim()}
+                          className="shrink-0 min-h-[44px] px-3.5 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] text-xs font-bold hover:bg-[#DBEAFE] disabled:opacity-50"
+                        >
+                          {otpSending ? 'Mengirim...' : otpCooldown > 0 ? `Ulang (${otpCooldown}d)` : 'Kirim OTP'}
+                        </button>
+                      </div>
+                      {otpFeedback && <p className="text-[11px] text-[#15803D] font-semibold mt-1">{otpFeedback}</p>}
                     </div>
+
+                    {otpSentEmail && otpSentEmail === bookingForm.email.trim().toLowerCase() && (
+                      <div className="sm:col-span-2">
+                        <label htmlFor="booking-email-otp" className="block text-xs font-bold text-[#1E2030] mb-1.5">
+                          Kode OTP Email (6 Digit)
+                        </label>
+                        <input
+                          id="booking-email-otp"
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          value={emailOtp}
+                          onChange={(e) => setEmailOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                          placeholder="Masukkan 6 angka OTP dari inbox/spam"
+                          className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF]/40 text-sm font-telemetry font-bold tracking-[0.25em] text-[#1D4ED8]"
+                          required
+                        />
+                      </div>
+                    )}
 
                     <div>
                       <label htmlFor="booking-wa" className="block text-xs font-bold text-[#1E2030] mb-1.5">

@@ -132,6 +132,27 @@ async function sendMail({ to, subject, title, bodyHtml }) {
   return info;
 }
 
+async function sendRegistrationOtpEmail(email, fullName, otpCode) {
+  if (env.nodeEnv !== 'production' && !env.smtp.user) {
+    console.log(`[MAIL DEV] Registration OTP for ${email}: ${otpCode}`);
+  }
+  return sendMail({
+    to: email,
+    subject: 'Kode OTP Pendaftaran - Bintang Tryout CASN',
+    title: `Halo, ${escapeHtml(fullName || 'Calon Peserta')}`,
+    bodyHtml: `
+      <p>Gunakan kode OTP berikut untuk memverifikasi alamat email Anda dan melanjutkan pendaftaran di <strong>Bintang Tryout CASN</strong>:</p>
+      <div style="margin:24px 0; text-align:center;">
+        <div style="display:inline-block; padding:14px 28px; border-radius:12px; background:#EFF6FF; border:1px solid #BFDBFE; font-family:monospace; font-size:28px; font-weight:800; letter-spacing:8px; color:#1D4ED8;">
+          ${escapeHtml(otpCode)}
+        </div>
+      </div>
+      <p style="font-size:13px; color:#475569;">Kode OTP ini berlaku selama <strong>10 menit</strong>. Jangan bagikan kode ini kepada siapa pun.</p>
+      <p style="font-size:12px; color:#64748b;">Jika Anda tidak merasa melakukan pendaftaran, silakan abaikan email ini.</p>
+    `,
+  });
+}
+
 async function sendVerificationEmail(user, token) {
   const verifyUrl = `${env.appUrl}/verify-email?token=${encodeURIComponent(token)}`;
   if (env.nodeEnv !== 'production' && !env.smtp.user) {
@@ -401,6 +422,7 @@ module.exports = {
   escapeHtml,
   wrapEmailTemplate,
   sendVerificationEmail,
+  sendRegistrationOtpEmail,
   sendPasswordResetEmail,
   sendPaymentConfirmedEmail,
   sendPaymentInvoiceEmail: sendPaymentConfirmedEmail,

@@ -13,9 +13,9 @@ const {
   EmailVerification,
   PasswordReset,
 } = require('../models');
-const { sendVerificationEmail, sendPasswordResetEmail } = require('../utils/mailer');
+const { sendVerificationEmail, sendRegistrationOtpEmail, sendPasswordResetEmail } = require('../utils/mailer');
 const { logAudit } = require('../utils/auditLogger');
-const { delCache } = require('../services/cacheService');
+const { getCache, setCache, delCache } = require('../services/cacheService');
 const batchService = require('../services/batchService');
 const { fetchQrisInfo } = require('./paymentController');
 
@@ -33,7 +33,13 @@ const registerSchema = registerBaseSchema.refine((d) => d.password === d.confirm
   path: ['confirm_password'],
 });
 
+const sendRegisterOtpSchema = z.object({
+  email: z.string().email('Format email tidak valid').max(150),
+  full_name: z.string().max(120).optional().nullable(),
+});
+
 const registerAndBuySchema = registerBaseSchema.extend({
+  email_otp: z.string().trim().regex(/^\d{6}$/, 'Kode OTP harus 6 digit angka'),
   batch_id: z.string().min(1, 'Pilih jadwal batch tryout terlebih dahulu'),
   formation_track: z.enum(['UMUM', 'CUMLAUDE', 'DISABILITAS_PAPUA']).optional().default('UMUM'),
   package_plan: z.enum(['REGULER', 'MODUL_SERTIFIKAT']).optional().default('REGULER'),
@@ -225,29 +231,97 @@ async function register(req, res) {
   }
 }
 
+async function sendRegisterOtp(req, res) {
+  try {
+    const { email, full_name } = req.validatedBody;
+    const normalizedEmail = email.trim().toLowerCase();
+
+    await validateRealEmailDomain(normalizedEmail);
+
+    const existing = await User.findOne({ where: { email: normalizedEmail } });
+    if (existing) {
+      return res.status(409).json({ success: false, message: 'Email sudah terdaftar. Silakan login.' });
+    }
+
+    const cooldownKey = `reg_otp_cooldown:${normalizedEmail}`;
+    const inCooldown = await getCache(cooldownKey);
+    if (inCooldown) {
+      return res.status(429).json({
+        success: false,
+        message: 'Kode OTP baru saja dikirim. Tunggu 45 detik sebelum mengirim ulang.',
+      });
+    }
+
+    const otpCode = String(crypto.randomInt(100000, 1000000));
+    const otpHash = crypto.createHash('sha256').update(otpCode).digest('hex');
+
+    await setCache(`reg_otp:${normalizedEmail}`, { otpHash, attempts: 0 }, 600);
+    await setCache(cooldownKey, 1, 45);
+
+    await sendRegistrationOtpEmail(normalizedEmail, full_name || 'Calon Peserta', otpCode);
+
+    return res.json({
+      success: true,
+      message: `Kode OTP 6 digit telah dikirim ke ${normalizedEmail}.`,
+    });
+  } catch (err) {
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ success: false, message: err.message });
+    }
+    console.error('Send register OTP error:', err);
+    return res.status(500).json({
+      success: false,
+      message: 'Gagal mengirim kode OTP ke email. Pastikan alamat email aktif dan benar.',
+    });
+  }
+}
+
+async function verifyRegistrationOtp(normalizedEmail, otpInput) {
+  const otpKey = `reg_otp:${normalizedEmail}`;
+  const cached = await getCache(otpKey);
+  if (!cached || !cached.otpHash) {
+    const err = new Error('Kode OTP belum dikirim atau sudah kedaluwarsa. Silakan kirim ulang kode OTP.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const inputHash = crypto.createHash('sha256').update(String(otpInput).trim()).digest('hex');
+  if (inputHash !== cached.otpHash) {
+    const attempts = Number(cached.attempts || 0) + 1;
+    if (attempts >= 5) {
+      await delCache(otpKey);
+      const err = new Error('Terlalu banyak percobaan OTP salah. Silakan minta kode OTP baru.');
+      err.statusCode = 400;
+      throw err;
+    }
+    await setCache(otpKey, { otpHash: cached.otpHash, attempts }, 600);
+    const err = new Error('Kode OTP salah. Periksa kembali inbox/spam email Anda.');
+    err.statusCode = 400;
+    throw err;
+  }
+}
+
 async function registerAndBuy(req, res) {
   const tx = await sequelize.transaction();
   let createdUser = null;
   try {
-    const { full_name, email, whatsapp, password, batch_id, formation_track, package_plan, voucher_code, referral_code } = req.validatedBody;
-    const devAutoVerify = env.nodeEnv !== 'production' && !env.smtp.user;
+    const { full_name, email, whatsapp, password, email_otp, batch_id, formation_track, package_plan, voucher_code, referral_code } = req.validatedBody;
+    const normalizedEmail = email.trim().toLowerCase();
 
-    const { user, verificationToken } = await createParticipantAccount({
+    await verifyRegistrationOtp(normalizedEmail, email_otp);
+
+    const { user } = await createParticipantAccount({
       full_name,
-      email,
+      email: normalizedEmail,
       whatsapp,
       password,
       referralCode: referral_code || null,
-      autoVerify: devAutoVerify,
+      autoVerify: true,
       ipAddress: req.ip,
       tx,
     });
     createdUser = user;
     await tx.commit();
-
-    if (verificationToken) {
-      sendVerificationEmail(user, verificationToken).catch((e) => console.error('Email send error:', e.message));
-    }
 
     const io = req.app.get('io');
     const regResult = await batchService.registerForBatch({
@@ -260,6 +334,11 @@ async function registerAndBuy(req, res) {
       io,
       ipAddress: req.ip,
     });
+
+    await Promise.all([
+      delCache(`reg_otp:${normalizedEmail}`),
+      delCache(`reg_otp_cooldown:${normalizedEmail}`),
+    ]).catch(() => {});
 
     const { accessToken, refreshToken } = signTokens(user.id);
     const refreshHash = await bcrypt.hash(refreshToken, 8);
@@ -571,11 +650,13 @@ async function changePassword(req, res) {
 
 module.exports = {
   registerSchema,
+  sendRegisterOtpSchema,
   registerAndBuySchema,
   loginSchema,
   updateProfileSchema,
   changePasswordSchema,
   register,
+  sendRegisterOtp,
   registerAndBuy,
   verifyEmail,
   resendVerification,
