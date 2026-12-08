@@ -115,7 +115,109 @@ function wrapEmailTemplate(title, bodyHtml, supportEmailRaw = 'support@bintangca
   `;
 }
 
-async function sendMail({ to, subject, title, bodyHtml }) {
+function formatIcsUtc(date) {
+  return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+}
+
+function escapeIcsText(str) {
+  return String(str ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/\r?\n/g, '\\n')
+    .replace(/,/g, '\\,')
+    .replace(/;/g, '\\;');
+}
+
+function buildBatchCalendarInvite({ user, batch, registration, organizerEmail = 'support@bintangcasn.com' }) {
+  const dateStr = String(batch?.exam_date || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
+
+  const isFlexible = batch?.schedule_mode === 'FLEXIBLE';
+  const rawStart = String(batch?.start_time || '').slice(0, 5);
+  const rawEnd = String(batch?.end_time || '').slice(0, 5);
+  const startHm = /^\d{2}:\d{2}$/.test(rawStart) && !(isFlexible && rawStart === '00:00') ? rawStart : '09:00';
+
+  const startDate = new Date(`${dateStr}T${startHm}:00+07:00`);
+  if (Number.isNaN(startDate.getTime())) return null;
+
+  const durationMins = Math.max(30, Number(batch?.duration_minutes || 100));
+  let endDate = /^\d{2}:\d{2}$/.test(rawEnd) && !isFlexible
+    ? new Date(`${dateStr}T${rawEnd}:00+07:00`)
+    : new Date(startDate.getTime() + durationMins * 60 * 1000);
+
+  if (Number.isNaN(endDate.getTime()) || endDate.getTime() <= startDate.getTime()) {
+    endDate = new Date(startDate.getTime() + durationMins * 60 * 1000);
+  }
+
+  const startUtc = formatIcsUtc(startDate);
+  const endUtc = formatIcsUtc(endDate);
+  const nowUtc = formatIcsUtc(new Date());
+  const dashboardUrl = `${env.appUrl}/dashboard`;
+  const title = `Tryout CAT CPNS: ${batch?.name || 'Bintang CASN'}`;
+  const descriptionLines = [
+    `Jadwal Tryout CAT SKD CPNS - Bintang CASN`,
+    `Batch: ${batch?.name || '-'}`,
+    isFlexible ? `Mode: Fleksibel (${dateStr}, durasi ${durationMins} menit)` : `Waktu: ${dateStr}, ${startHm}–${rawEnd || startHm} WIB`,
+    `Nomor Peserta: ${registration?.registration_code || '-'}`,
+    `Token Peserta: ${registration?.participant_token || '-'}`,
+    `Kode Akses Batch: ${batch?.access_code || '-'}`,
+    `Masuk ke Dashboard: ${dashboardUrl}`,
+  ];
+  const descriptionText = descriptionLines.join('\n');
+  const uid = `tryout-${batch?.id || 'batch'}-${registration?.id || user?.id || Date.now()}@bintangcasn.com`;
+
+  const icsContent = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Bintang CASN//Tryout CAT Scheduler//ID',
+    'CALSCALE:GREGORIAN',
+    'METHOD:REQUEST',
+    'BEGIN:VEVENT',
+    `UID:${uid}`,
+    `DTSTAMP:${nowUtc}`,
+    `DTSTART:${startUtc}`,
+    `DTEND:${endUtc}`,
+    `SUMMARY:${escapeIcsText(title)}`,
+    `DESCRIPTION:${escapeIcsText(descriptionText)}`,
+    `LOCATION:${escapeIcsText(`Online CAT - ${dashboardUrl}`)}`,
+    `URL:${dashboardUrl}`,
+    `ORGANIZER;CN=Bintang CASN:mailto:${organizerEmail}`,
+    `ATTENDEE;CN=${escapeIcsText(user?.full_name || user?.email || 'Peserta')};RSVP=TRUE;PARTSTAT=NEEDS-ACTION:mailto:${user?.email}`,
+    'STATUS:CONFIRMED',
+    'SEQUENCE:0',
+    'BEGIN:VALARM',
+    'TRIGGER:-PT1H',
+    'ACTION:DISPLAY',
+    'DESCRIPTION:Pengingat: Tryout CAT Bintang CASN dimulai dalam 1 jam',
+    'END:VALARM',
+    'BEGIN:VALARM',
+    'TRIGGER:-PT15M',
+    'ACTION:DISPLAY',
+    'DESCRIPTION:Pengingat: Tryout CAT Bintang CASN dimulai dalam 15 menit',
+    'END:VALARM',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+
+  const gcalParams = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: title,
+    dates: `${startUtc}/${endUtc}`,
+    details: descriptionText,
+    location: `Online CAT - ${dashboardUrl}`,
+    ctz: 'Asia/Jakarta',
+  });
+
+  return {
+    googleCalendarUrl: `https://calendar.google.com/calendar/render?${gcalParams.toString()}`,
+    icalEvent: {
+      filename: `jadwal-tryout-${String(batch?.name || 'bintang-casn').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.ics`,
+      method: 'REQUEST',
+      content: icsContent,
+    },
+  };
+}
+
+async function sendMail({ to, subject, title, bodyHtml, icalEvent = null }) {
   const { mailer, cfg } = await getTransporter();
   const html = wrapEmailTemplate(title, bodyHtml, cfg.user || 'support@bintangcasn.com');
   const info = await mailer.sendMail({
@@ -124,6 +226,7 @@ async function sendMail({ to, subject, title, bodyHtml }) {
     to,
     subject,
     html,
+    ...(icalEvent ? { icalEvent } : {}),
   });
 
   if (env.nodeEnv !== 'production' && !cfg.user) {
@@ -228,10 +331,13 @@ async function sendPaymentConfirmedEmail(user, payment, batch, registration = nu
     `
     : '';
 
+  const calendarInvite = buildBatchCalendarInvite({ user, batch, registration });
+
   return sendMail({
     to: user.email,
     subject: `Invoice ${invoiceNo} & Akses Tryout - Bintang CASN`,
     title: 'Invoice Pembayaran & Akses Tryout Anda',
+    icalEvent: calendarInvite?.icalEvent || null,
     bodyHtml: `
       <p>Halo <strong>${escapeHtml(user.full_name)}</strong>,</p>
       <p>Pembayaran Anda telah kami terima dan berstatus <strong style="color:#047857;">LUNAS</strong>. Berikut adalah rincian invoice dan kredensial akses simulasi CAT Anda:</p>
@@ -269,10 +375,12 @@ async function sendPaymentConfirmedEmail(user, payment, batch, registration = nu
       ${gdriveSectionHtml}
 
       <p style="margin:22px 0 6px;">
-        <a href="${escapeHtml(dashboardUrl)}" style="background:#14285F; color:#ffffff; padding:12px 22px; border-radius:8px; text-decoration:none; font-weight:700; display:inline-block;">
+        <a href="${escapeHtml(dashboardUrl)}" style="background:#14285F; color:#ffffff; padding:12px 22px; border-radius:8px; text-decoration:none; font-weight:700; display:inline-block; margin-right:8px; margin-bottom:8px;">
           Buka Dashboard Peserta
         </a>
+        ${calendarInvite?.googleCalendarUrl ? `<a href="${escapeHtml(calendarInvite.googleCalendarUrl)}" style="background:#0E62DF; color:#ffffff; padding:12px 22px; border-radius:8px; text-decoration:none; font-weight:700; display:inline-block; margin-bottom:8px;">Simpan ke Google Calendar</a>` : ''}
       </p>
+      ${calendarInvite ? `<p style="margin:6px 0 0; font-size:12px; color:#64748b;">Undangan kalender (<code>.ics</code>) juga terlampir di email ini sebagai pengingat otomatis 1 jam &amp; 15 menit sebelum jadwal tryout dimulai.</p>` : ''}
     `,
   });
 }
@@ -380,11 +488,13 @@ async function sendExamTokenEmail(user, batch, registration) {
   const startTime = String(batch.start_time || '').slice(0, 5);
   const endTime = String(batch.end_time || '').slice(0, 5);
   const dashboardUrl = `${env.appUrl}/dashboard`;
+  const calendarInvite = buildBatchCalendarInvite({ user, batch, registration });
 
   return sendMail({
     to: user.email,
     subject: `Token & Kode Akses Ujian (${batch.name}) - Bintang CASN`,
     title: 'Kredensial Ruang Ujian CAT Anda',
+    icalEvent: calendarInvite?.icalEvent || null,
     bodyHtml: `
       <p>Halo <strong>${escapeHtml(user.full_name)}</strong>,</p>
       <p>Berikut adalah <strong>Token Peserta</strong> dan <strong>Kode Akses Batch</strong> untuk masuk ke ruang ujian CAT Bintang CASN:</p>
@@ -404,9 +514,10 @@ async function sendExamTokenEmail(user, batch, registration) {
       </p>
 
       <p style="margin:22px 0 6px;">
-        <a href="${escapeHtml(dashboardUrl)}" style="background:#14285F; color:#ffffff; padding:12px 22px; border-radius:8px; text-decoration:none; font-weight:700; display:inline-block;">
+        <a href="${escapeHtml(dashboardUrl)}" style="background:#14285F; color:#ffffff; padding:12px 22px; border-radius:8px; text-decoration:none; font-weight:700; display:inline-block; margin-right:8px; margin-bottom:8px;">
           Buka Dashboard Peserta
         </a>
+        ${calendarInvite?.googleCalendarUrl ? `<a href="${escapeHtml(calendarInvite.googleCalendarUrl)}" style="background:#0E62DF; color:#ffffff; padding:12px 22px; border-radius:8px; text-decoration:none; font-weight:700; display:inline-block; margin-bottom:8px;">Simpan ke Google Calendar</a>` : ''}
       </p>
     `,
   });
