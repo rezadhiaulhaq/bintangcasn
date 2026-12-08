@@ -123,6 +123,11 @@ async function migrate() {
       type: DataTypes.STRING(40),
       allowNull: true,
     });
+    await ensureColumn(qi, 'referrals', 'commission_percent', {
+      type: DataTypes.DECIMAL(5, 2),
+      allowNull: false,
+      defaultValue: 0,
+    });
     await ensureColumn(qi, 'payments', 'payment_method', {
       type: DataTypes.STRING(30),
       allowNull: false,

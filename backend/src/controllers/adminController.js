@@ -1661,6 +1661,17 @@ function normalizeReferralCode(raw) {
     .replace(/[^A-Z0-9_-]/g, '');
 }
 
+function parseCommissionPercent(raw) {
+  if (raw === undefined || raw === null || raw === '') return 0;
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num < 0 || num > 100) {
+    const err = new Error('Persentase komisi referal harus bernilai 0 sampai 100.');
+    err.statusCode = 400;
+    throw err;
+  }
+  return Math.round(num * 100) / 100;
+}
+
 async function listReferrals(req, res) {
   try {
     const referrals = await Referral.findAll({ order: [['created_at', 'DESC']] });
@@ -1694,10 +1705,14 @@ async function listReferrals(req, res) {
 
     const items = referrals.map((r) => {
       const stats = statsByRef.get(r.id) || { counts: createEmptyStatusCounts(), paid_revenue: 0 };
+      const pct = Number(r.commission_percent || 0);
+      const estimatedCommission = Math.round(stats.paid_revenue * (pct / 100));
       return {
         ...r.toJSON(),
+        commission_percent: pct,
         counts: stats.counts,
         paid_revenue: stats.paid_revenue,
+        estimated_commission: estimatedCommission,
       };
     });
 
@@ -1712,6 +1727,7 @@ async function createReferral(req, res) {
     const cleanCode = normalizeReferralCode(req.body?.code);
     const ownerName = String(req.body?.owner_name || '').trim();
     const description = req.body?.description ? String(req.body.description).trim() : null;
+    const commissionPercent = parseCommissionPercent(req.body?.commission_percent);
     if (!cleanCode) {
       return res.status(400).json({ success: false, message: 'Kode referal wajib diisi (huruf/angka).' });
     }
@@ -1725,13 +1741,20 @@ async function createReferral(req, res) {
     const referral = await Referral.create({
       code: cleanCode,
       owner_name: ownerName,
+      commission_percent: commissionPercent,
       description,
       is_active: req.body?.is_active !== false,
     });
     return res.status(201).json({
       success: true,
       message: 'Kode referal berhasil dibuat.',
-      data: { ...referral.toJSON(), counts: createEmptyStatusCounts(), paid_revenue: 0 },
+      data: {
+        ...referral.toJSON(),
+        commission_percent: Number(referral.commission_percent || 0),
+        counts: createEmptyStatusCounts(),
+        paid_revenue: 0,
+        estimated_commission: 0,
+      },
     });
   } catch (err) {
     return res.status(400).json({ success: false, message: err.message || 'Gagal membuat kode referal.' });
@@ -1767,6 +1790,9 @@ async function updateReferral(req, res) {
     }
     if (req.body?.description !== undefined) {
       payload.description = req.body.description ? String(req.body.description).trim() : null;
+    }
+    if (req.body?.commission_percent !== undefined) {
+      payload.commission_percent = parseCommissionPercent(req.body.commission_percent);
     }
     if (req.body?.is_active !== undefined) {
       payload.is_active = Boolean(req.body.is_active);
@@ -1861,12 +1887,16 @@ async function getReferralPayments(req, res) {
       order: [['created_at', 'DESC']],
     });
 
+    const pct = Number(referral.commission_percent || 0);
+    const estimatedCommission = Math.round(paidRevenue * (pct / 100));
+
     return res.json({
       success: true,
       data: {
-        referral,
+        referral: { ...referral.toJSON(), commission_percent: pct },
         counts,
         paid_revenue: paidRevenue,
+        estimated_commission: estimatedCommission,
         items: rows,
         total: count,
         page: pageNum,

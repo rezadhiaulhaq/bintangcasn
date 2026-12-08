@@ -5,6 +5,7 @@ import {
   Copy,
   Check,
   Eye,
+  EyeOff,
   Pencil,
   Trash2,
   X,
@@ -39,6 +40,11 @@ export default function AdminReferralsPage() {
   const [feedback, setFeedback] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
 
+  // Privacy visibility toggles (hidden as *** by default)
+  const [showAllAmounts, setShowAllAmounts] = useState(false);
+  const [revealedIds, setRevealedIds] = useState({});
+  const [detailReveal, setDetailReveal] = useState(false);
+
   // Create / Edit modal
   const [formModal, setFormModal] = useState(null);
   const [savingForm, setSavingForm] = useState(false);
@@ -48,6 +54,7 @@ export default function AdminReferralsPage() {
   const [detailData, setDetailData] = useState({
     counts: { total: 0, PENDING: 0, WAITING_VERIFICATION: 0, PAID: 0, REJECTED: 0, EXPIRED: 0, REFUNDED: 0 },
     paid_revenue: 0,
+    estimated_commission: 0,
     items: [],
     total: 0,
     totalPages: 1,
@@ -99,8 +106,26 @@ export default function AdminReferralsPage() {
     setDetailStatus('');
     setDetailSearch('');
     setDetailPage(1);
+    setDetailReveal(false);
     setDetailRef(refObj);
   };
+
+  const isRowRevealed = (id) => (revealedIds[id] !== undefined ? revealedIds[id] : showAllAmounts);
+
+  const toggleRowReveal = (id) => {
+    setRevealedIds((prev) => ({
+      ...prev,
+      [id]: !(prev[id] !== undefined ? prev[id] : showAllAmounts),
+    }));
+  };
+
+  const toggleAllAmounts = () => {
+    const next = !showAllAmounts;
+    setShowAllAmounts(next);
+    setRevealedIds({});
+  };
+
+  const maskRupiah = (amount, revealed) => (revealed ? formatRupiah(amount || 0) : 'Rp ***');
 
   const handleCopyLink = async (refObj) => {
     const origin = window.location.origin;
@@ -123,6 +148,7 @@ export default function AdminReferralsPage() {
       const payload = {
         code: String(formModal.code || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, ''),
         owner_name: String(formModal.owner_name || '').trim(),
+        commission_percent: formModal.commission_percent === '' ? 0 : Number(formModal.commission_percent),
         description: String(formModal.description || '').trim() || null,
         is_active: Boolean(formModal.is_active),
       };
@@ -187,7 +213,15 @@ export default function AdminReferralsPage() {
               Bagikan link berparameter <code className="font-telemetry bg-slate-100 px-1.5 py-0.5 rounded">?ref=KODE</code>. User otomatis tercatat tanpa input manual dan harga tetap normal.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleAllAmounts}
+              className="min-h-[40px] px-3.5 rounded-full border border-slate-200 bg-white text-xs font-bold text-[#1E2030] hover:bg-slate-50 inline-flex items-center gap-1.5"
+            >
+              {showAllAmounts ? <EyeOff className="w-3.5 h-3.5 text-[#525866]" /> : <Eye className="w-3.5 h-3.5 text-[#2563EB]" />}
+              <span>{showAllAmounts ? 'Sembunyikan Nominal' : 'Tampilkan Nominal'}</span>
+            </button>
             <button
               type="button"
               onClick={loadReferrals}
@@ -197,7 +231,7 @@ export default function AdminReferralsPage() {
             </button>
             <button
               type="button"
-              onClick={() => setFormModal({ mode: 'create', code: '', owner_name: '', description: '', is_active: true })}
+              onClick={() => setFormModal({ mode: 'create', code: '', owner_name: '', commission_percent: 10, description: '', is_active: true })}
               className="min-h-[40px] px-4 rounded-full bg-[#2563EB] text-white text-xs font-bold hover:bg-[#1D4ED8] inline-flex items-center gap-1.5"
             >
               <Plus className="w-4 h-4" /> Tambah Referal
@@ -213,6 +247,7 @@ export default function AdminReferralsPage() {
                 <th className="p-4">Link Referal</th>
                 <th className="p-4">Jumlah Per Status</th>
                 <th className="p-4">Omzet Lunas</th>
+                <th className="p-4">Estimasi Didapat</th>
                 <th className="p-4">Status</th>
                 <th className="p-4 text-right">Aksi</th>
               </tr>
@@ -220,11 +255,11 @@ export default function AdminReferralsPage() {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan="6" className="p-8 text-center text-slate-500 text-sm">Memuat data referal...</td>
+                  <td colSpan="7" className="p-8 text-center text-slate-500 text-sm">Memuat data referal...</td>
                 </tr>
               ) : referrals.length === 0 ? (
                 <tr>
-                  <td colSpan="6" className="p-8 text-center text-slate-500 text-sm">
+                  <td colSpan="7" className="p-8 text-center text-slate-500 text-sm">
                     Belum ada kode referal. Klik <strong>Tambah Referal</strong> untuk membuat link pelacakan pertama.
                   </td>
                 </tr>
@@ -232,12 +267,16 @@ export default function AdminReferralsPage() {
                 referrals.map((r) => {
                   const c = r.counts || {};
                   const refUrl = `${window.location.origin}/?ref=${r.code}`;
+                  const revealed = isRowRevealed(r.id);
                   return (
                     <tr key={r.id} className="hover:bg-[#F8FAFC]/70">
                       <td className="p-4">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold font-telemetry bg-[#EFF6FF] text-[#1D4ED8] border border-[#DBEAFE]">
                             {r.code}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full text-[11px] font-bold font-telemetry bg-slate-100 text-[#1E2030]">
+                            {Number(r.commission_percent || 0)}%
                           </span>
                         </div>
                         <p className="font-bold text-[#1E2030] text-sm mt-1">{r.owner_name}</p>
@@ -278,8 +317,24 @@ export default function AdminReferralsPage() {
                           )}
                         </div>
                       </td>
-                      <td className="p-4 font-extrabold font-telemetry text-[#15803D] whitespace-nowrap">
-                        {formatRupiah(r.paid_revenue || 0)}
+                      <td className="p-4 font-bold font-telemetry text-[#1E2030] whitespace-nowrap">
+                        {maskRupiah(r.paid_revenue, revealed)}
+                      </td>
+                      <td className="p-4 whitespace-nowrap">
+                        <div className="inline-flex items-center gap-2">
+                          <span className="font-extrabold font-telemetry text-[#15803D]">
+                            {maskRupiah(r.estimated_commission, revealed)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => toggleRowReveal(r.id)}
+                            aria-label={revealed ? 'Sembunyikan nominal' : 'Tampilkan nominal'}
+                            title={revealed ? 'Sembunyikan nominal' : 'Tampilkan nominal'}
+                            className="p-1.5 rounded-lg bg-slate-100 text-[#525866] hover:bg-slate-200 hover:text-[#1E2030]"
+                          >
+                            {revealed ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
                       </td>
                       <td className="p-4">
                         <Badge variant={r.is_active ? 'green' : 'red'}>
@@ -302,6 +357,7 @@ export default function AdminReferralsPage() {
                               id: r.id,
                               code: r.code,
                               owner_name: r.owner_name,
+                              commission_percent: r.commission_percent ?? 0,
                               description: r.description || '',
                               is_active: r.is_active,
                             })}
@@ -368,6 +424,23 @@ export default function AdminReferralsPage() {
                   />
                 </div>
                 <div>
+                  <label className="block text-xs font-bold text-[#1E2030] mb-1">Komisi Referal (%)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.5"
+                    required
+                    value={formModal.commission_percent}
+                    onChange={(e) => setFormModal({ ...formModal, commission_percent: e.target.value })}
+                    placeholder="Misal: 10"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-telemetry text-sm"
+                  />
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Dipakai untuk menghitung estimasi komisi yang didapatkan pemilik referal (harga ke peserta tetap normal).
+                  </p>
+                </div>
+                <div>
                   <label className="block text-xs font-bold text-[#1E2030] mb-1">Catatan (Opsional)</label>
                   <input
                     value={formModal.description}
@@ -406,19 +479,36 @@ export default function AdminReferralsPage() {
           <div className="fixed inset-0 bg-slate-900/65 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
             <div className="bg-white rounded-3xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
               <div className="p-5 sm:p-6 border-b border-slate-100 flex items-start justify-between gap-3">
-                <div>
+                <div className="space-y-1.5">
                   <div className="flex items-center gap-2 flex-wrap">
                     <Share2 className="w-4 h-4 text-[#2563EB]" />
                     <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold font-telemetry bg-[#EFF6FF] text-[#1D4ED8] border border-[#DBEAFE]">
                       {detailRef.code}
                     </span>
-                    <span className="text-xs font-bold text-[#15803D] font-telemetry">
-                      Omzet Lunas: {formatRupiah(detailData.paid_revenue || 0)}
+                    <span className="px-2 py-0.5 rounded-full text-[11px] font-bold font-telemetry bg-slate-100 text-[#1E2030]">
+                      Komisi {Number(detailData.referral?.commission_percent ?? detailRef.commission_percent ?? 0)}%
                     </span>
                   </div>
-                  <h3 className="font-extrabold text-lg text-[#1E2030] mt-1">
+                  <h3 className="font-extrabold text-lg text-[#1E2030]">
                     Detail Pengguna Referal: {detailRef.owner_name}
                   </h3>
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <span className="px-2.5 py-1 rounded-xl bg-slate-100 text-xs font-bold font-telemetry text-[#1E2030]">
+                      Omzet Lunas: {maskRupiah(detailData.paid_revenue, detailReveal)}
+                    </span>
+                    <span className="px-2.5 py-1 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-xs font-extrabold font-telemetry text-[#15803D]">
+                      Estimasi Didapat: {maskRupiah(detailData.estimated_commission, detailReveal)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setDetailReveal((v) => !v)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-slate-200 bg-white text-xs font-bold text-[#1E2030] hover:bg-slate-50"
+                      aria-label={detailReveal ? 'Sembunyikan nominal' : 'Tampilkan nominal'}
+                    >
+                      {detailReveal ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      <span>{detailReveal ? 'Sembunyikan' : 'Lihat Nominal'}</span>
+                    </button>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -470,6 +560,7 @@ export default function AdminReferralsPage() {
                       <th className="p-3.5">Peserta</th>
                       <th className="p-3.5">Batch</th>
                       <th className="p-3.5">Nominal</th>
+                      <th className="p-3.5">Estimasi Didapat</th>
                       <th className="p-3.5">Status</th>
                       <th className="p-3.5">Waktu</th>
                     </tr>
@@ -477,16 +568,19 @@ export default function AdminReferralsPage() {
                   <tbody className="divide-y divide-slate-100">
                     {loadingDetail ? (
                       <tr>
-                        <td colSpan="6" className="p-8 text-center text-slate-500">Memuat daftar transaksi...</td>
+                        <td colSpan="7" className="p-8 text-center text-slate-500">Memuat daftar transaksi...</td>
                       </tr>
                     ) : !detailData.items?.length ? (
                       <tr>
-                        <td colSpan="6" className="p-8 text-center text-slate-500">
+                        <td colSpan="7" className="p-8 text-center text-slate-500">
                           Tidak ada transaksi untuk filter status ini.
                         </td>
                       </tr>
                     ) : (
-                      detailData.items.map((p) => (
+                      detailData.items.map((p) => {
+                        const pct = Number(detailData.referral?.commission_percent ?? detailRef.commission_percent ?? 0);
+                        const rowCommission = p.status === 'PAID' ? Math.round(Number(p.total_amount || 0) * (pct / 100)) : 0;
+                        return (
                         <tr key={p.id} className="hover:bg-slate-50">
                           <td className="p-3.5 font-telemetry text-xs font-bold text-[#1E2030]">
                             {p.transaction_code}
@@ -501,7 +595,10 @@ export default function AdminReferralsPage() {
                             {p.batch?.name || '-'} {p.batch?.exam_date ? `(${p.batch.exam_date})` : ''}
                           </td>
                           <td className="p-3.5 font-telemetry font-bold text-[#1D4ED8] whitespace-nowrap">
-                            {formatRupiah(p.total_amount)}
+                            {maskRupiah(p.total_amount, detailReveal)}
+                          </td>
+                          <td className="p-3.5 font-telemetry font-bold text-[#15803D] whitespace-nowrap">
+                            {p.status === 'PAID' ? maskRupiah(rowCommission, detailReveal) : '-'}
                           </td>
                           <td className="p-3.5">
                             <Badge variant={getStatusBadgeVariant(p.status)}>{p.status}</Badge>
@@ -510,7 +607,8 @@ export default function AdminReferralsPage() {
                             {p.created_at ? new Date(p.created_at).toLocaleString('id-ID') : '-'}
                           </td>
                         </tr>
-                      ))
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
