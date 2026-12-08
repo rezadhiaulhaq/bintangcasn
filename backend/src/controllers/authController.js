@@ -1,6 +1,7 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
+const dns = require('dns').promises;
 const { z } = require('zod');
 const env = require('../config/env');
 const {
@@ -53,8 +54,82 @@ function signTokens(userId) {
   return { accessToken, refreshToken };
 }
 
+const DISPOSABLE_EMAIL_DOMAINS = new Set([
+  'mailinator.com',
+  'yopmail.com',
+  'tempmail.com',
+  'temp-mail.org',
+  '10minutemail.com',
+  'guerrillamail.com',
+  'guerrillamailblock.com',
+  'sharklasers.com',
+  'trashmail.com',
+  'trashmail.net',
+  'getnada.com',
+  'maildrop.cc',
+  'fakeinbox.com',
+  'dispostable.com',
+  'mohmal.com',
+  'throwawaymail.com',
+  'mintemail.com',
+  'tempail.com',
+  'burnermail.io',
+  'mailnesia.com',
+  'emailondeck.com',
+]);
+
+async function validateRealEmailDomain(email) {
+  const domain = email.split('@')[1]?.toLowerCase();
+  if (!domain) {
+    const err = new Error('Format email tidak valid.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  // Allow synthetic .local addresses in non-production automated tests.
+  if (env.nodeEnv !== 'production' && domain.endsWith('.local')) {
+    return;
+  }
+
+  if (DISPOSABLE_EMAIL_DOMAINS.has(domain)) {
+    const err = new Error('Email sementara (disposable) tidak diperbolehkan. Gunakan email asli yang aktif.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  let timer;
+  try {
+    const mxRecords = await Promise.race([
+      dns.resolveMx(domain),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Object.assign(new Error('DNS_TIMEOUT'), { code: 'DNS_TIMEOUT' })), 2500);
+      }),
+    ]);
+
+    if (!Array.isArray(mxRecords) || mxRecords.length === 0 || !mxRecords.some((r) => r && r.exchange)) {
+      const err = new Error('Domain email tidak dapat menerima email. Gunakan email asli yang aktif (contoh: Gmail, Yahoo, Outlook).');
+      err.statusCode = 400;
+      throw err;
+    }
+  } catch (err) {
+    if (err.statusCode) {
+      throw err;
+    }
+    if (err.code === 'DNS_TIMEOUT') {
+      console.warn(`[auth] DNS MX lookup timeout for domain ${domain}; skipping MX check.`);
+      return;
+    }
+    const invalidErr = new Error('Domain email tidak ditemukan atau tidak aktif. Gunakan email asli yang valid.');
+    invalidErr.statusCode = 400;
+    throw invalidErr;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 async function createParticipantAccount({ full_name, email, whatsapp, password, referralCode = null, autoVerify = false, ipAddress, tx }) {
   const normalizedEmail = email.trim().toLowerCase();
+  await validateRealEmailDomain(normalizedEmail);
   const existing = await User.findOne({ where: { email: normalizedEmail }, transaction: tx });
   if (existing) {
     const err = new Error('Email sudah terdaftar.');
