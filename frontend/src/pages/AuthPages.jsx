@@ -10,7 +10,7 @@ import {
 import api, { BASE_ORIGIN } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import { formatRupiah, formatTimeShort, formatSeconds } from '../utils/formatters';
-import { getStoredReferralCode } from '../utils/referral';
+import { getInitialReferralState, normalizeReferralCode } from '../utils/referral';
 import CustomSelect, { buildBatchSelectOption } from '../components/CustomSelect';
 import PublicNavbar from '../components/PublicNavbar';
 import BrandLogo from '../components/BrandLogo';
@@ -168,6 +168,9 @@ export function RegisterPage() {
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(registerSchema),
   });
+  const [initialReferral] = useState(() => getInitialReferralState());
+  const [referralCode, setReferralCode] = useState(initialReferral.code);
+  const isReferralLocked = initialReferral.locked;
 
   const loadRegistrationData = () => {
     setBatchesLoading(true);
@@ -272,7 +275,7 @@ export function RegisterPage() {
         formation_track: formationTrack,
         package_plan: selectedPlan,
         voucher_code: voucherCode.trim() || null,
-        referral_code: getStoredReferralCode() || null,
+        referral_code: (isReferralLocked ? initialReferral.code : normalizeReferralCode(referralCode)) || null,
       });
       const data = res.data.data;
       establishSession(data);
@@ -633,6 +636,35 @@ export function RegisterPage() {
                     )}
                   </div>
                 )}
+
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label htmlFor="reg-referral" className="block text-xs font-bold text-[#1E2030]">
+                      Kode Referal {isReferralLocked ? '' : '(Opsional)'}
+                    </label>
+                    {isReferralLocked && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-[10px] font-bold text-[#1D4ED8]">
+                        Terkunci dari Link Referal
+                      </span>
+                    )}
+                  </div>
+                  <input
+                    id="reg-referral"
+                    type="text"
+                    value={referralCode}
+                    readOnly={isReferralLocked}
+                    disabled={isReferralLocked}
+                    onChange={(e) => {
+                      if (!isReferralLocked) setReferralCode(normalizeReferralCode(e.target.value));
+                    }}
+                    placeholder="Masukkan kode referal jika ada"
+                    className={`w-full min-h-[44px] px-3.5 rounded-xl border text-sm font-telemetry uppercase outline-none ${
+                      isReferralLocked
+                        ? 'border-[#BFDBFE] bg-[#EFF6FF]/70 text-[#1D4ED8] font-bold cursor-not-allowed'
+                        : 'border-slate-200 bg-white text-[#1E2030] focus:border-[#2563EB]'
+                    }`}
+                  />
+                </div>
 
                 <div className="p-3.5 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] text-xs space-y-1">
                   <div className="flex justify-between gap-2 text-[#525866]">

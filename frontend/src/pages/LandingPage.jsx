@@ -10,7 +10,7 @@ import {
 import api, { BASE_ORIGIN } from '../services/api';
 import { getSocket } from '../services/socket';
 import { formatRupiah, formatSeconds, formatTimeShort } from '../utils/formatters';
-import { getStoredReferralCode } from '../utils/referral';
+import { getInitialReferralState, normalizeReferralCode } from '../utils/referral';
 import { useAuth } from '../contexts/AuthContext';
 import CustomSelect, { buildBatchSelectOption } from '../components/CustomSelect';
 import PublicNavbar from '../components/PublicNavbar';
@@ -169,6 +169,9 @@ export default function LandingPage() {
   const [selectedBatchId, setSelectedBatchId] = useState('');
   const [bookingFormation, setBookingFormation] = useState('UMUM');
   const [bookingVoucher, setBookingVoucher] = useState('');
+  const [initialReferral] = useState(() => getInitialReferralState());
+  const [bookingReferral, setBookingReferral] = useState(initialReferral.code);
+  const isReferralLocked = initialReferral.locked;
   const [voucherPreview, setVoucherPreview] = useState(null);
   const [voucherErr, setVoucherErr] = useState('');
   const [checkingVoucher, setCheckingVoucher] = useState(false);
@@ -487,7 +490,7 @@ export default function LandingPage() {
         formation_track: bookingFormation,
         package_plan: selectedPlan,
         voucher_code: bookingVoucher.trim() || null,
-        referral_code: getStoredReferralCode() || null,
+        referral_code: (isReferralLocked ? initialReferral.code : normalizeReferralCode(bookingReferral)) || null,
       });
       const data = res.data.data;
       establishSession(data);
@@ -2192,6 +2195,35 @@ export default function LandingPage() {
                           Potongan aktif: total menjadi {formatRupiah(voucherPreview.final_amount)}
                         </p>
                       )}
+                    </div>
+
+                    <div className="min-w-0">
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <label htmlFor="booking-referral" className="block text-xs font-bold text-[#1E2030]">
+                          Kode Referal {isReferralLocked ? '' : '(Opsional)'}
+                        </label>
+                        {isReferralLocked && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-[10px] font-bold text-[#1D4ED8]">
+                            Terkunci dari Link Referal
+                          </span>
+                        )}
+                      </div>
+                      <input
+                        id="booking-referral"
+                        type="text"
+                        value={bookingReferral}
+                        readOnly={isReferralLocked}
+                        disabled={isReferralLocked}
+                        onChange={(e) => {
+                          if (!isReferralLocked) setBookingReferral(normalizeReferralCode(e.target.value));
+                        }}
+                        placeholder="Masukkan kode referal jika ada"
+                        className={`w-full min-h-[44px] px-3.5 rounded-xl border text-xs font-telemetry uppercase ${
+                          isReferralLocked
+                            ? 'border-[#BFDBFE] bg-[#EFF6FF]/70 text-[#1D4ED8] font-bold cursor-not-allowed'
+                            : 'border-slate-200 bg-white text-[#1E2030]'
+                        }`}
+                      />
                     </div>
 
                     <div>

@@ -45,3 +45,12 @@ export function getStoredReferralCode() {
     return '';
   }
 }
+
+export function getInitialReferralState() {
+  const fromUrl = typeof window !== 'undefined' ? captureReferralFromSearch(window.location.search) : '';
+  const code = fromUrl || getStoredReferralCode();
+  return {
+    code,
+    locked: Boolean(code),
+  };
+}
