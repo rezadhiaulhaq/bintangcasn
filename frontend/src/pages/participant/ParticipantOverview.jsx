@@ -19,11 +19,11 @@ import {
 import DashboardLayout from '../../layouts/DashboardLayout';
 import Pagination from '../../components/Pagination';
 import ExamEntryModal from '../../components/ExamEntryModal';
-import QrisDownloadButton from '../../components/QrisDownloadButton';
+import QrisPaymentModal from '../../components/QrisPaymentModal';
 import api, { BASE_ORIGIN } from '../../services/api';
 import { getSocket } from '../../services/socket';
 import { useAuth } from '../../contexts/AuthContext';
-import { formatRupiah, formatTimeShort, formatCountdown, formatSeconds } from '../../utils/formatters';
+import { formatRupiah, formatTimeShort, formatCountdown, formatSeconds, computeBatchWindowMs } from '../../utils/formatters';
 import { participantNav } from './participantNav';
 
 function getRegStatusMeta(status) {
@@ -47,11 +47,8 @@ export default function ParticipantOverview() {
   const { user, participantAccess, refreshParticipantAccess } = useAuth();
   const [regs, setRegs] = useState([]);
   const [qrisInfo, setQrisInfo] = useState({});
-  const [payModalReg, setPayModalReg] = useState(null);
-  const [payerNotes, setPayerNotes] = useState('');
-  const [uploadingProof, setUploadingProof] = useState(false);
+  const [activePayModal, setActivePayModal] = useState(null);
   const [payFeedback, setPayFeedback] = useState(null);
-  const [copiedNominal, setCopiedNominal] = useState(false);
   const [announcement, setAnnouncement] = useState(null);
   const [dismissedAnnId, setDismissedAnnId] = useState(() => sessionStorage.getItem('dismissed_ann_id') || '');
   const [loading, setLoading] = useState(true);
@@ -111,7 +108,14 @@ export default function ParticipantOverview() {
   const nextApproved = regs.find((r) => {
     if (r.status !== 'APPROVED') return false;
     const isTesting = r.batch?.schedule_mode === 'FLEXIBLE' && String(r.batch?.name || '').toLowerCase().includes('testing');
-    return isTesting || !r.attempt?.result;
+    if (isTesting) return true;
+    if (r.attempt?.result) return false;
+    if (r.batch?.schedule_mode !== 'FLEXIBLE') {
+      if (['COMPLETED', 'CANCELLED'].includes(r.batch?.exam_status)) return false;
+      const { endMs } = computeBatchWindowMs(r.batch);
+      if (endMs > 0 && nowMs > endMs) return false;
+    }
+    return true;
   });
   const bundleModuleReg = regs.find(
     (r) =>
@@ -138,43 +142,29 @@ export default function ParticipantOverview() {
     }
   };
 
-  const handleLockedUploadProof = async (paymentId, file) => {
-    if (!file || !paymentId) return;
-    setUploadingProof(true);
-    setPayFeedback(null);
-    try {
-      const form = new FormData();
-      form.append('proof', file);
-      if (payerNotes.trim()) form.append('payer_notes', payerNotes.trim());
-      await api.post(`/payments/${paymentId}/upload-proof`, form, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
-      setPayModalReg(null);
-      setPayerNotes('');
-      setPayFeedback({
-        type: 'success',
-        text: 'Konfirmasi pembayaran diterima. Pembayaran Anda sedang dalam pengecekan admin.',
-      });
-      await Promise.all([loadData(), refreshParticipantAccess()]);
-    } catch (err) {
-      setPayFeedback({
-        type: 'error',
-        text: err.response?.data?.message || 'Gagal mengunggah bukti pembayaran.',
-      });
-    } finally {
-      setUploadingProof(false);
-    }
-  };
-
-  const handleCopyLockedNominal = async (amount) => {
-    try {
-      await navigator.clipboard.writeText(String(amount));
-      setCopiedNominal(true);
-      setTimeout(() => setCopiedNominal(false), 2000);
-    } catch {
-      setPayFeedback({ type: 'error', text: `Salin nominal manual: ${amount}` });
-    }
-  };
+  const renderQrisModal = () =>
+    activePayModal?.payment ? (
+      <QrisPaymentModal
+        payment={activePayModal.payment}
+        qrisInfo={qrisInfo}
+        bannerText={activePayModal.banner}
+        onClose={() => setActivePayModal(null)}
+        onUpdated={async (action, _updatedPayment, message) => {
+          await Promise.all([loadData(), refreshParticipantAccess()]);
+          if (action === 'uploaded') {
+            setPayFeedback({
+              type: 'success',
+              text: 'Konfirmasi pembayaran diterima. Pembayaran Anda sedang dalam pengecekan admin.',
+            });
+          } else if (action === 'cancelled') {
+            setPayFeedback({
+              type: 'success',
+              text: message || 'Reservasi berhasil dibatalkan.',
+            });
+          }
+        }}
+      />
+    ) : null;
 
   const pendingLockedRegs = regs.filter((r) => ['WAITING_VERIFICATION', 'RESERVED'].includes(r.status));
   const isPaymentLockedView =
@@ -304,7 +294,7 @@ export default function ParticipantOverview() {
                         <div className="flex flex-wrap items-center gap-2.5">
                           <button
                             type="button"
-                            onClick={() => setPayModalReg(r)}
+                            onClick={() => setActivePayModal({ payment: { ...r.payment, batch: r.batch }, banner: '' })}
                             className="min-h-[42px] px-4 rounded-full bg-[#2563EB] text-white text-xs font-bold hover:bg-[#1D4ED8] inline-flex items-center gap-1.5 transition-colors"
                           >
                             <QrCode className="w-4 h-4" aria-hidden="true" />
@@ -319,95 +309,7 @@ export default function ParticipantOverview() {
             })}
           </div>
 
-          {payModalReg?.payment && (
-            <div
-              className="fixed inset-0 bg-[#1E2030]/60 z-50 flex items-center justify-center p-4"
-              role="dialog"
-              aria-modal="true"
-            >
-              <div className="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 border border-slate-200 max-h-[90vh] overflow-y-auto">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                  <div>
-                    <h3 className="font-extrabold text-[#1E2030] text-base">Pembayaran QRIS Statis</h3>
-                    <p className="text-xs text-[#525866] font-telemetry">{payModalReg.payment.transaction_code}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setPayModalReg(null)}
-                    aria-label="Tutup jendela pembayaran QRIS"
-                    className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <div className="text-center space-y-2 bg-slate-50 p-4 rounded-xl border border-slate-200">
-                  <p className="text-xs font-bold text-[#1E2030]">{qrisInfo.qris_merchant_name || 'Bintang CASN'}</p>
-                  {qrisInfo.qris_image_url ? (
-                    <>
-                      <img
-                        src={qrisInfo.qris_image_url.startsWith('http') ? qrisInfo.qris_image_url : `${BASE_ORIGIN}${qrisInfo.qris_image_url}`}
-                        alt="QRIS Pembayaran Bintang CASN"
-                        className="w-52 h-52 object-contain mx-auto rounded-xl border border-slate-200 bg-white p-2"
-                      />
-                      <QrisDownloadButton
-                        imageUrl={qrisInfo.qris_image_url}
-                        transactionCode={payModalReg.payment.transaction_code}
-                        className="max-w-[208px] mx-auto"
-                      />
-                    </>
-                  ) : (
-                    <div className="w-52 h-52 mx-auto rounded-xl border-2 border-dashed border-slate-300 flex items-center justify-center text-xs text-slate-400 p-4">
-                      QRIS belum diunggah Admin
-                    </div>
-                  )}
-                  <div className="flex items-center justify-center gap-2 pt-1">
-                    <span className="text-lg font-extrabold font-telemetry text-[#1D4ED8]">
-                      {formatRupiah(payModalReg.payment.total_amount)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleCopyLockedNominal(payModalReg.payment.total_amount)}
-                      className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 inline-flex items-center gap-1"
-                    >
-                      {copiedNominal ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                      <span>{copiedNominal ? 'Tersalin' : 'Salin'}</span>
-                    </button>
-                  </div>
-                  {qrisInfo.qris_bank_info && (
-                    <p className="text-[11px] text-slate-600">{qrisInfo.qris_bank_info}</p>
-                  )}
-                </div>
-
-                <div className="space-y-3">
-                  <div>
-                    <label htmlFor="locked-payer-notes" className="block text-xs font-bold text-[#1E2030] mb-1">
-                      Catatan / Nama Rekening Pengirim (Opsional)
-                    </label>
-                    <input
-                      id="locked-payer-notes"
-                      type="text"
-                      value={payerNotes}
-                      onChange={(e) => setPayerNotes(e.target.value)}
-                      placeholder="Misal: Transfer a.n. Budi"
-                      className="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 text-xs"
-                    />
-                  </div>
-                  <label className="cursor-pointer w-full min-h-[44px] px-4 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors">
-                    <Upload className="w-4 h-4" aria-hidden="true" />
-                    <span>{uploadingProof ? 'Mengunggah Bukti...' : 'Pilih & Unggah Bukti Transfer'}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      disabled={uploadingProof}
-                      onChange={(e) => handleLockedUploadProof(payModalReg.payment.id, e.target.files?.[0])}
-                    />
-                  </label>
-                </div>
-              </div>
-            </div>
-          )}
+          {renderQrisModal()}
         </div>
       </DashboardLayout>
     );
@@ -555,18 +457,18 @@ export default function ParticipantOverview() {
                   r.batch?.schedule_mode === 'FLEXIBLE' &&
                   String(r.batch?.name || '').toLowerCase().includes('testing');
                 const isFlexibleBatch = r.batch?.schedule_mode === 'FLEXIBLE';
-                const batchStartMs = r.batch?.exam_date
-                  ? new Date(
-                      isFlexibleBatch
-                        ? `${r.batch.exam_date}T00:00:00+07:00`
-                        : `${r.batch.exam_date}T${r.batch.start_time}+07:00`
-                    ).getTime()
-                  : 0;
+                const { startMs: batchStartMs, endMs: batchEndMs } = computeBatchWindowMs(r.batch);
                 const isBeforeSchedule =
                   !isTestingBatch &&
                   r.attempt?.status !== 'IN_PROGRESS' &&
                   batchStartMs > 0 &&
                   nowMs < batchStartMs;
+                const isAfterSchedule =
+                  !isTestingBatch &&
+                  !isFlexibleBatch &&
+                  r.attempt?.status !== 'IN_PROGRESS' &&
+                  (['COMPLETED', 'CANCELLED'].includes(r.batch?.exam_status) ||
+                    (batchEndMs > 0 && nowMs > batchEndMs));
                 return (
                 <div key={r.id} className="p-4 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[#F8FAFC]/60 transition-colors">
                   <div className="space-y-1">
@@ -600,9 +502,14 @@ export default function ParticipantOverview() {
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     {r.status === 'RESERVED' && r.payment && (
-                      <Link to="/dashboard/payments" className="min-h-[40px] inline-flex items-center px-4 rounded-full bg-[#FEF9C3] border border-[#FDE047] text-[#854D0E] text-xs font-bold hover:bg-[#FEF08A]">
-                        Bayar QRIS ({formatRupiah(r.payment.total_amount)})
-                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => setActivePayModal({ payment: { ...r.payment, batch: r.batch }, banner: '' })}
+                        className="min-h-[40px] inline-flex items-center gap-1.5 px-4 rounded-full bg-[#FEF9C3] border border-[#FDE047] text-[#854D0E] text-xs font-bold hover:bg-[#FEF08A] transition-colors"
+                      >
+                        <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Bayar QRIS ({formatRupiah(r.payment.total_amount)})</span>
+                      </button>
                     )}
                     {r.status === 'APPROVED' && (!r.attempt || r.attempt.status === 'IN_PROGRESS' || isTestingBatch) && (
                       isBeforeSchedule ? (
@@ -613,6 +520,15 @@ export default function ParticipantOverview() {
                           className="min-h-[40px] inline-flex items-center gap-1.5 px-4 rounded-full bg-slate-200 text-slate-500 text-xs font-bold cursor-not-allowed"
                         >
                           <Clock className="w-3.5 h-3.5" /> Belum Jadwalnya ({formatTimeShort(r.batch?.start_time)} WIB)
+                        </button>
+                      ) : isAfterSchedule ? (
+                        <button
+                          type="button"
+                          disabled
+                          title="Jadwal ujian batch ini telah berakhir"
+                          className="min-h-[40px] inline-flex items-center gap-1.5 px-4 rounded-full bg-slate-200 text-slate-500 text-xs font-bold cursor-not-allowed"
+                        >
+                          <Clock className="w-3.5 h-3.5" /> Jadwal Ujian Berakhir
                         </button>
                       ) : (
                         <button
@@ -659,6 +575,7 @@ export default function ParticipantOverview() {
           }}
         />
       )}
+      {renderQrisModal()}
       </div>
     </DashboardLayout>
   );

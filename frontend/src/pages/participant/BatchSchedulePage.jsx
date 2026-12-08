@@ -6,10 +6,11 @@ import Pagination from '../../components/Pagination';
 import CustomSelect from '../../components/CustomSelect';
 import CustomDatePicker from '../../components/CustomDatePicker';
 import ExamEntryModal from '../../components/ExamEntryModal';
+import QrisPaymentModal from '../../components/QrisPaymentModal';
 import api from '../../services/api';
 import { getSocket } from '../../services/socket';
 import { useAuth } from '../../contexts/AuthContext';
-import { formatRupiah, formatTimeShort } from '../../utils/formatters';
+import { formatRupiah, formatTimeShort, computeBatchWindowMs } from '../../utils/formatters';
 import { participantNav } from './participantNav';
 
 function getSeatBadge(remaining) {
@@ -47,6 +48,8 @@ export default function BatchSchedulePage() {
   const [msg, setMsg] = useState(null);
   const [page, setPage] = useState(1);
   const [regModal, setRegModal] = useState(null);
+  const [qrisInfo, setQrisInfo] = useState({});
+  const [qrisModal, setQrisModal] = useState(null);
   const [entryReg, setEntryReg] = useState(null);
   const [submittingReg, setSubmittingReg] = useState(false);
   const perPage = 10;
@@ -57,13 +60,15 @@ export default function BatchSchedulePage() {
     setLoading(true);
     try {
       const q = selectedDate ? `?date=${selectedDate}` : '';
-      const [bRes, rRes] = await Promise.all([
+      const [bRes, rRes, qRes] = await Promise.all([
         api.get(`/batches${q}`),
         api.get('/my-registrations').catch(() => ({ data: { data: [] } })),
+        api.get('/payments/qris-info').catch(() => ({ data: { data: {} } })),
       ]);
       const list = bRes.data.data || [];
       setBatches(list);
       setMyRegs(rRes.data.data || []);
+      setQrisInfo(qRes.data?.data || {});
       const targetId = searchParams.get('batch');
       if (targetId) {
         const target = list.find((b) => b.id === targetId && b.registration_status === 'OPEN');
@@ -138,16 +143,32 @@ export default function BatchSchedulePage() {
     if (!regModal) return;
     setSubmittingReg(true);
     setMsg(null);
+    const bookedBatch = regModal.batch;
+    const alreadyHasApproved = myRegs.some((r) => r.status === 'APPROVED');
     try {
-      const res = await api.post(`/batches/${regModal.batch.id}/register`, {
+      const res = await api.post(`/batches/${bookedBatch.id}/register`, {
         formation_track: regModal.formation_track,
         package_plan: regModal.package_plan || 'REGULER',
         voucher_code: regModal.voucher_code.trim() || null,
       });
-      await refreshParticipantAccess();
+      const result = res.data?.data || {};
       setRegModal(null);
-      setMsg({ type: 'success', text: res.data.message });
-      setTimeout(() => navigate('/dashboard', { replace: true }), 900);
+      await fetchData();
+
+      if (!result.autoApproved && result.payment) {
+        if (alreadyHasApproved) {
+          await refreshParticipantAccess();
+        }
+        setQrisModal({
+          payment: { ...result.payment, batch: result.batch || bookedBatch },
+          banner:
+            'Reservasi batch berhasil dibuat! Silakan scan QRIS sesuai nominal persis (termasuk 3 digit kode unik), lalu unggah bukti transfer.',
+          syncAccessOnClose: !alreadyHasApproved,
+        });
+      } else {
+        await refreshParticipantAccess();
+        setMsg({ type: 'success', text: res.data.message });
+      }
     } catch (err) {
       const suggested = err.response?.data?.suggestedBatch;
       const errText = err.response?.data?.message || 'Gagal mendaftar batch.';
@@ -213,8 +234,22 @@ export default function BatchSchedulePage() {
     }
   });
 
+  const isRegAfterSchedule = (reg, batchObj = reg?.batch) => {
+    if (!reg || reg.attempt?.status === 'IN_PROGRESS' || !batchObj) return false;
+    if (batchObj.schedule_mode === 'FLEXIBLE') return false;
+    if (['COMPLETED', 'CANCELLED'].includes(batchObj.exam_status)) return true;
+    const { endMs } = computeBatchWindowMs(batchObj);
+    return endMs > 0 && Date.now() > endMs;
+  };
+
   const upcomingMyRegs = myRegs
-    .filter((r) => ['APPROVED', 'RESERVED', 'WAITING_VERIFICATION'].includes(r.status) && !r.attempt?.result && (!r.batch?.exam_date || r.batch.exam_date >= todayStr))
+    .filter(
+      (r) =>
+        ['APPROVED', 'RESERVED', 'WAITING_VERIFICATION'].includes(r.status) &&
+        !r.attempt?.result &&
+        !isRegAfterSchedule(r) &&
+        (!r.batch?.exam_date || r.batch.exam_date >= todayStr)
+    )
     .sort((a, b) => {
       const da = `${a.batch?.exam_date || ''} ${a.batch?.start_time || ''}`;
       const db = `${b.batch?.exam_date || ''} ${b.batch?.start_time || ''}`;
@@ -326,11 +361,21 @@ export default function BatchSchedulePage() {
               ) : (
                 <button
                   type="button"
-                  onClick={() => navigate('/dashboard/payments')}
+                  onClick={() => {
+                    if (nextMyReg.payment) {
+                      setQrisModal({
+                        payment: { ...nextMyReg.payment, batch: nextMyReg.batch },
+                        banner: '',
+                        syncAccessOnClose: false,
+                      });
+                    } else {
+                      navigate('/dashboard/payments');
+                    }
+                  }}
                   className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-full bg-white text-[#1D4ED8] text-xs font-bold hover:bg-[#EFF6FF] transition-colors"
                 >
                   <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Selesaikan Bayar</span>
+                  <span>{nextMyReg.status === 'WAITING_VERIFICATION' ? 'Lihat Pembayaran' : 'Bayar QRIS'}</span>
                 </button>
               )}
             </div>
@@ -560,6 +605,15 @@ export default function BatchSchedulePage() {
                             <Clock className="w-3.5 h-3.5" aria-hidden="true" />
                             <span>Belum Jadwalnya ({formatTimeShort(b.start_time)} WIB)</span>
                           </button>
+                        ) : isRegAfterSchedule(myReg, b) ? (
+                          <button
+                            type="button"
+                            disabled
+                            className="w-full md:w-auto inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 rounded-full bg-slate-200 text-slate-500 text-xs font-bold cursor-not-allowed"
+                          >
+                            <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Jadwal Ujian Berakhir</span>
+                          </button>
                         ) : (
                           <button
                             type="button"
@@ -573,7 +627,17 @@ export default function BatchSchedulePage() {
                       ) : isWaitingVerify ? (
                         <button
                           type="button"
-                          onClick={() => navigate('/dashboard/payments')}
+                          onClick={() => {
+                            if (myReg?.payment) {
+                              setQrisModal({
+                                payment: { ...myReg.payment, batch: myReg.batch || b },
+                                banner: '',
+                                syncAccessOnClose: false,
+                              });
+                            } else {
+                              navigate('/dashboard/payments');
+                            }
+                          }}
                           className="w-full md:w-auto inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold hover:bg-amber-200 transition-colors"
                         >
                           <Clock className="w-3.5 h-3.5" aria-hidden="true" />
@@ -582,7 +646,17 @@ export default function BatchSchedulePage() {
                       ) : isPendingPay ? (
                         <button
                           type="button"
-                          onClick={() => navigate('/dashboard/payments')}
+                          onClick={() => {
+                            if (myReg?.payment) {
+                              setQrisModal({
+                                payment: { ...myReg.payment, batch: myReg.batch || b },
+                                banner: '',
+                                syncAccessOnClose: false,
+                              });
+                            } else {
+                              navigate('/dashboard/payments');
+                            }
+                          }}
                           className="w-full md:w-auto inline-flex items-center justify-center gap-1.5 min-h-[42px] px-5 rounded-full bg-[#1E2030] text-white text-xs font-bold hover:bg-slate-800 transition-colors"
                         >
                           <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
@@ -668,7 +742,7 @@ export default function BatchSchedulePage() {
                           : 'text-[#525866] hover:text-[#1E2030]'
                       }`}
                     >
-                      Modul &amp; Sertifikat (Rp30.000)
+                      Modul &amp; Sertifikat ({formatRupiah(30000)})
                     </button>
                   </div>
                 </div>
@@ -751,6 +825,27 @@ export default function BatchSchedulePage() {
             reg={entryReg}
             onClose={() => setEntryReg(null)}
             onSuccess={handleExamNavigate}
+          />
+        )}
+        {qrisModal?.payment && (
+          <QrisPaymentModal
+            payment={qrisModal.payment}
+            qrisInfo={qrisInfo}
+            bannerText={qrisModal.banner}
+            onClose={async () => {
+              const shouldSync = qrisModal.syncAccessOnClose;
+              setQrisModal(null);
+              if (shouldSync) {
+                await refreshParticipantAccess();
+              }
+            }}
+            onUpdated={async (action, _updatedPayment, message) => {
+              await fetchData();
+              await refreshParticipantAccess();
+              if (action === 'cancelled') {
+                setMsg({ type: 'success', text: message || 'Reservasi berhasil dibatalkan.' });
+              }
+            }}
           />
         )}
       </div>

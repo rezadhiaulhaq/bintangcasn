@@ -25,6 +25,7 @@ const {
 } = require('../models');
 const { sendPaymentConfirmedEmail, sendMail, verifySmtpConnection, getEffectiveSmtpConfig, resetTransporter } = require('../utils/mailer');
 const { DEFAULT_BATCH_RULES, generateBatchAccessCode, normalizeRulesInput } = require('../utils/batchDefaults');
+const { computeBatchWindow, resolveBatchDurationAndTimes } = require('../utils/batchSchedule');
 const { parseLandingPackages } = require('../utils/landingPackagesDefaults');
 const {
   BUNDLE_MODULE_SETTING_KEY,
@@ -252,14 +253,21 @@ async function createBatch(req, res) {
         });
       }
     }
+    const normalizedSchedule = resolveBatchDurationAndTimes({
+      startTime: start_time,
+      endTime: end_time,
+      durationMinutes: duration_minutes,
+      scheduleMode: schedule_mode || 'FIXED',
+      endTimeProvided: end_time !== undefined && end_time !== null && String(end_time).trim() !== '',
+    });
     const batch = await ExamBatch.create({
       period_id,
       name: name || `Batch ${batchNum}`,
       batch_number: batchNum,
       exam_date,
-      start_time,
-      end_time,
-      duration_minutes: Number(duration_minutes),
+      start_time: normalizedSchedule.start_time,
+      end_time: normalizedSchedule.end_time,
+      duration_minutes: normalizedSchedule.duration_minutes,
       max_participants: Math.min(100, Number(max_participants || 100)),
       price: price ? Number(price) : null,
       is_free: Boolean(is_free),
@@ -275,6 +283,9 @@ async function createBatch(req, res) {
     }
     return res.status(201).json({ success: true, message: 'Batch berhasil dibuat.', data: batch });
   } catch (err) {
+    if (err.statusCode === 400) {
+      return res.status(400).json({ success: false, message: err.message });
+    }
     if (err.name === 'SequelizeUniqueConstraintError') {
       return res.status(400).json({ success: false, message: 'Nomor batch pada tanggal tersebut sudah digunakan.' });
     }
@@ -533,11 +544,26 @@ async function updateBatch(req, res) {
     }
     const prevDuration = batch.duration_minutes;
     const prevStart = batch.start_time;
+    const prevEnd = batch.end_time;
     const prevDate = batch.exam_date;
     const prevMode = batch.schedule_mode;
 
-    if (payload.duration_minutes !== undefined) {
-      payload.duration_minutes = Math.max(1, Number(payload.duration_minutes));
+    if (
+      payload.start_time !== undefined ||
+      payload.end_time !== undefined ||
+      payload.duration_minutes !== undefined ||
+      payload.schedule_mode !== undefined
+    ) {
+      const normalizedSchedule = resolveBatchDurationAndTimes({
+        startTime: payload.start_time ?? batch.start_time,
+        endTime: payload.end_time ?? batch.end_time,
+        durationMinutes: payload.duration_minutes ?? batch.duration_minutes,
+        scheduleMode: payload.schedule_mode ?? batch.schedule_mode ?? 'FIXED',
+        endTimeProvided: payload.end_time !== undefined,
+      });
+      payload.start_time = normalizedSchedule.start_time;
+      payload.end_time = normalizedSchedule.end_time;
+      payload.duration_minutes = normalizedSchedule.duration_minutes;
     }
     delete payload.rules_mode;
     await batch.update(payload);
@@ -547,6 +573,7 @@ async function updateBatch(req, res) {
     const scheduleOrDurationChanged =
       batch.duration_minutes !== prevDuration ||
       batch.start_time !== prevStart ||
+      batch.end_time !== prevEnd ||
       batch.exam_date !== prevDate ||
       batch.schedule_mode !== prevMode;
 
@@ -554,14 +581,11 @@ async function updateBatch(req, res) {
       const openAttempts = await ExamAttempt.findAll({
         where: { batch_id: batch.id, status: 'IN_PROGRESS' },
       });
-      const startDt = new Date(`${batch.exam_date}T${batch.start_time}+07:00`);
-      const fixedEndDt = new Date(startDt.getTime() + batch.duration_minutes * 60 * 1000);
+      const { endDt: fixedEndDt } = computeBatchWindow(batch);
       for (const att of openAttempts) {
         const startedMs = new Date(att.started_at).getTime();
-        const isFlexOrOverride =
-          batch.schedule_mode === 'FLEXIBLE' ||
-          (batch.exam_status === 'ONGOING' && (startedMs < startDt.getTime() || startedMs > fixedEndDt.getTime()));
-        const nextEndAt = isFlexOrOverride
+        const isFlex = batch.schedule_mode === 'FLEXIBLE';
+        const nextEndAt = isFlex
           ? new Date(startedMs + batch.duration_minutes * 60 * 1000)
           : fixedEndDt;
         await att.update({ server_end_at: nextEndAt });

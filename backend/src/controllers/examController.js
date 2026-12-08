@@ -29,12 +29,7 @@ const { generateCertificateBuffer } = require('../services/certificateService');
 const { getFormationTrackConfigs } = require('../utils/formationTracks');
 const { logAudit } = require('../utils/auditLogger');
 const { DEFAULT_BATCH_RULES } = require('../utils/batchDefaults');
-
-function computeBatchWindow(batch) {
-  const startDt = new Date(`${batch.exam_date}T${batch.start_time}+07:00`);
-  const endDt = new Date(startDt.getTime() + batch.duration_minutes * 60 * 1000);
-  return { startDt, endDt };
-}
+const { computeBatchWindow } = require('../utils/batchSchedule');
 
 function verifyExamToken(attempt, req) {
   const headerToken = req.headers['x-exam-token'];
@@ -151,6 +146,11 @@ async function startOrResumeExam(req, res) {
         String(batch.name || '').toLowerCase().includes('testing') &&
         now <= new Date(`${batch.exam_date}T23:59:59+07:00`);
 
+      const isFixedExpired =
+        batch.schedule_mode !== 'FLEXIBLE' &&
+        !String(batch.name || '').toLowerCase().includes('testing') &&
+        now > endDt;
+
       if (attempt.status !== 'IN_PROGRESS') {
         if (isTestingBypass) {
           await ExamResult.destroy({ where: { attempt_id: attempt.id }, transaction: tx });
@@ -167,7 +167,7 @@ async function startOrResumeExam(req, res) {
             data: { attempt, alreadyFinished: true },
           });
         }
-      } else if (now > new Date(attempt.server_end_at)) {
+      } else if (now > new Date(attempt.server_end_at) || isFixedExpired) {
         const result = await finalizeAndScoreAttempt({
           attemptId: attempt.id,
           autoSubmitted: true,
@@ -184,10 +184,8 @@ async function startOrResumeExam(req, res) {
       // Rotate exam_token on resume so older tabs/devices are invalidated
       if (attempt) {
         const startedMs = new Date(attempt.started_at).getTime();
-        const isFlexOrOverride =
-          batch.schedule_mode === 'FLEXIBLE' ||
-          (batch.exam_status === 'ONGOING' && (startedMs < startDt.getTime() || startedMs > endDt.getTime()));
-        const expectedEndAt = isFlexOrOverride
+        const isFlex = batch.schedule_mode === 'FLEXIBLE';
+        const expectedEndAt = isFlex
           ? new Date(startedMs + batch.duration_minutes * 60 * 1000)
           : endDt;
         const nextServerEndAt =
@@ -271,10 +269,11 @@ async function startOrResumeExam(req, res) {
           serverNow: now.toISOString(),
         });
       }
-      if (batch.exam_status !== 'ONGOING' && now > endDt) {
+      if (now > endDt) {
         await tx.rollback();
         return res.status(403).json({
           success: false,
+          code: 'EXAM_ENDED',
           message: 'Waktu ujian untuk batch ini telah berakhir.',
         });
       }
@@ -294,10 +293,8 @@ async function startOrResumeExam(req, res) {
 
     const pkg = await generateOrGetPackageForBatch(batch.id, batch.period, tx);
     const snapshot = await buildAttemptSnapshot(pkg.id, tx);
-    const isFlexibleOrOverride =
-      batch.schedule_mode === 'FLEXIBLE' ||
-      (batch.exam_status === 'ONGOING' && (now < startDt || now > endDt));
-    const serverEndAt = isFlexibleOrOverride
+    const isFlexibleOrTesting = batch.schedule_mode === 'FLEXIBLE' || isTestingBatch;
+    const serverEndAt = isFlexibleOrTesting
       ? new Date(now.getTime() + batch.duration_minutes * 60 * 1000)
       : endDt;
 
@@ -310,7 +307,7 @@ async function startOrResumeExam(req, res) {
         package_id: pkg.id,
         exam_token: examToken,
         status: 'IN_PROGRESS',
-        started_at: isFlexibleOrOverride ? now : startDt,
+        started_at: isFlexibleOrTesting ? now : startDt,
         server_end_at: serverEndAt,
         last_heartbeat_at: now,
         connection_status: 'ONLINE',

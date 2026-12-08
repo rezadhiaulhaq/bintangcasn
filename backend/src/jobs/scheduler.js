@@ -6,14 +6,7 @@ const { createNotificationsBulk } = require('../services/notificationService');
 const { sendWhatsApp } = require('../services/whatsappService');
 const { sendExamTokenEmail } = require('../utils/mailer');
 const { checkNewInboxMail } = require('../services/mailService');
-
-function getBatchTimes(batch) {
-  const startDt = new Date(`${batch.exam_date}T${batch.start_time}+07:00`);
-  const endByDuration = new Date(startDt.getTime() + batch.duration_minutes * 60 * 1000);
-  const endByClock = new Date(`${batch.exam_date}T${batch.end_time}+07:00`);
-  const endDt = endByClock > startDt ? endByClock : endByDuration;
-  return { startDt, endDt };
-}
+const { computeBatchWindow } = require('../utils/batchSchedule');
 
 function startBackgroundJobs(io) {
   let isRunning = false;
@@ -35,16 +28,9 @@ function startBackgroundJobs(io) {
       const endedBatchIds = [];
       for (const batch of activeBatches) {
         if (batch.schedule_mode === 'FLEXIBLE') continue;
-        const { startDt, endDt } = getBatchTimes(batch);
-        // If admin manually switched a past batch to ONGOING recently, keep it open for its duration
-        const manualOverrideWindowMs = (batch.duration_minutes || 100) * 60 * 1000;
-        const isRecentManualOngoing =
-          batch.exam_status === 'ONGOING' &&
-          now >= endDt &&
-          batch.updated_at &&
-          now.getTime() - new Date(batch.updated_at).getTime() < manualOverrideWindowMs;
+        const { startDt, endDt } = computeBatchWindow(batch);
 
-        if (now >= endDt && !isRecentManualOngoing) {
+        if (now >= endDt) {
           await batch.update({ exam_status: 'COMPLETED', registration_status: 'CLOSED' });
           endedBatchIds.push(batch.id);
           if (io) {

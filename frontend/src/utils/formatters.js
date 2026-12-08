@@ -27,3 +27,23 @@ export function formatCountdown(sec) {
 export function formatTimeShort(timeStr) {
   return timeStr ? timeStr.slice(0, 5) : '';
 }
+
+export function computeBatchWindowMs(batch) {
+  if (!batch?.exam_date || !batch?.start_time) return { startMs: 0, endMs: 0 };
+  const isFlexible = batch.schedule_mode === 'FLEXIBLE';
+  const startMs = new Date(
+    isFlexible ? `${batch.exam_date}T00:00:00+07:00` : `${batch.exam_date}T${batch.start_time}+07:00`
+  ).getTime();
+  if (!Number.isFinite(startMs) || startMs <= 0) return { startMs: 0, endMs: 0 };
+  if (isFlexible) return { startMs, endMs: 0 };
+  const durationMins = Math.max(1, Number(batch.duration_minutes || 100));
+  const endByDuration = startMs + durationMins * 60 * 1000;
+  const endByClock = batch.end_time
+    ? new Date(`${batch.exam_date}T${batch.end_time}+07:00`).getTime()
+    : 0;
+  const endMs =
+    Number.isFinite(endByClock) && endByClock > startMs
+      ? Math.min(endByClock, endByDuration)
+      : endByDuration;
+  return { startMs, endMs };
+}

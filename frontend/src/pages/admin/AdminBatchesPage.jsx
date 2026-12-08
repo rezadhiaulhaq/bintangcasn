@@ -160,6 +160,20 @@ export function AdminBatchesPage() {
 
   const handleSaveBatch = async (e) => {
     e.preventDefault();
+    if (!batchModal) return;
+    let effectiveDuration = Number(batchModal.duration_minutes);
+    if (batchModal.schedule_mode !== 'FLEXIBLE' && batchModal.start_time && batchModal.end_time) {
+      const [sh, sm] = batchModal.start_time.split(':').map(Number);
+      const [eh, em] = batchModal.end_time.split(':').map(Number);
+      const diffMins = eh * 60 + em - (sh * 60 + sm);
+      if (!Number.isFinite(diffMins) || diffMins < 1) {
+        alert('Jam selesai harus lebih besar dari jam mulai.');
+        return;
+      }
+      if (diffMins < effectiveDuration) {
+        effectiveDuration = diffMins;
+      }
+    }
     try {
       const parsedRules = (batchModal.rules_text || '')
         .split(/\r?\n/)
@@ -173,7 +187,7 @@ export function AdminBatchesPage() {
           exam_date: batchModal.exam_date,
           start_time: batchModal.start_time.length === 5 ? `${batchModal.start_time}:00` : batchModal.start_time,
           end_time: batchModal.end_time.length === 5 ? `${batchModal.end_time}:00` : batchModal.end_time,
-          duration_minutes: Number(batchModal.duration_minutes),
+          duration_minutes: effectiveDuration,
           max_participants: Number(batchModal.max_participants),
           is_free: Boolean(batchModal.is_free),
           schedule_mode: batchModal.schedule_mode || 'FIXED',
@@ -187,7 +201,7 @@ export function AdminBatchesPage() {
           exam_date: batchModal.exam_date,
           start_time: batchModal.start_time.length === 5 ? `${batchModal.start_time}:00` : batchModal.start_time,
           end_time: batchModal.end_time.length === 5 ? `${batchModal.end_time}:00` : batchModal.end_time,
-          duration_minutes: Number(batchModal.duration_minutes),
+          duration_minutes: effectiveDuration,
           max_participants: Number(batchModal.max_participants),
           is_free: Boolean(batchModal.is_free),
           schedule_mode: batchModal.schedule_mode || 'FIXED',
@@ -733,7 +747,25 @@ export function AdminBatchesPage() {
                 </div>
                 <div>
                   <label className="block text-xs text-slate-500 mb-1">Jam Selesai</label>
-                  <input type="time" required value={batchModal.end_time} onChange={(e) => setBatchModal({ ...batchModal, end_time: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+                  <input
+                    type="time"
+                    required
+                    value={batchModal.end_time}
+                    onChange={(e) => {
+                      const nextEnd = e.target.value;
+                      let nextDuration = batchModal.duration_minutes;
+                      if (batchModal.start_time && nextEnd) {
+                        const [sh, sm] = batchModal.start_time.split(':').map(Number);
+                        const [eh, em] = nextEnd.split(':').map(Number);
+                        const diff = eh * 60 + em - (sh * 60 + sm);
+                        if (Number.isFinite(diff) && diff >= 1) {
+                          nextDuration = diff;
+                        }
+                      }
+                      setBatchModal({ ...batchModal, end_time: nextEnd, duration_minutes: nextDuration });
+                    }}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                  />
                 </div>
                 <div>
                   <label className="block text-xs text-slate-500 mb-1">Durasi (Menit)</label>
