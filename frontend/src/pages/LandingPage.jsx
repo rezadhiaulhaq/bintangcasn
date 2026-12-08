@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   Clock, Award, BarChart3, CheckCircle2,
   Calendar, ArrowRight, BookOpen, Lock, Users,
@@ -169,9 +169,18 @@ export default function LandingPage() {
   const [selectedBatchId, setSelectedBatchId] = useState('');
   const [bookingFormation, setBookingFormation] = useState('UMUM');
   const [bookingVoucher, setBookingVoucher] = useState('');
-  const [initialReferral] = useState(() => getInitialReferralState());
-  const [bookingReferral, setBookingReferral] = useState(initialReferral.code);
-  const isReferralLocked = initialReferral.locked;
+  const location = useLocation();
+  const [referralState, setReferralState] = useState(() => getInitialReferralState());
+  const [bookingReferral, setBookingReferral] = useState(referralState.code);
+  const isReferralLocked = referralState.locked;
+
+  useEffect(() => {
+    const next = getInitialReferralState();
+    if (next.locked && next.code) {
+      setReferralState(next);
+      setBookingReferral(next.code);
+    }
+  }, [location.search]);
   const [voucherPreview, setVoucherPreview] = useState(null);
   const [voucherErr, setVoucherErr] = useState('');
   const [checkingVoucher, setCheckingVoucher] = useState(false);
@@ -490,7 +499,7 @@ export default function LandingPage() {
         formation_track: bookingFormation,
         package_plan: selectedPlan,
         voucher_code: bookingVoucher.trim() || null,
-        referral_code: (isReferralLocked ? initialReferral.code : normalizeReferralCode(bookingReferral)) || null,
+        referral_code: (isReferralLocked ? referralState.code : normalizeReferralCode(bookingReferral)) || null,
       });
       const data = res.data.data;
       establishSession(data);

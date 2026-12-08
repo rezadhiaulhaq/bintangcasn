@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -168,9 +168,18 @@ export function RegisterPage() {
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(registerSchema),
   });
-  const [initialReferral] = useState(() => getInitialReferralState());
-  const [referralCode, setReferralCode] = useState(initialReferral.code);
-  const isReferralLocked = initialReferral.locked;
+  const location = useLocation();
+  const [referralState, setReferralState] = useState(() => getInitialReferralState());
+  const [referralCode, setReferralCode] = useState(referralState.code);
+  const isReferralLocked = referralState.locked;
+
+  useEffect(() => {
+    const next = getInitialReferralState();
+    if (next.locked && next.code) {
+      setReferralState(next);
+      setReferralCode(next.code);
+    }
+  }, [location.search]);
 
   const loadRegistrationData = () => {
     setBatchesLoading(true);
@@ -275,7 +284,7 @@ export function RegisterPage() {
         formation_track: formationTrack,
         package_plan: selectedPlan,
         voucher_code: voucherCode.trim() || null,
-        referral_code: (isReferralLocked ? initialReferral.code : normalizeReferralCode(referralCode)) || null,
+        referral_code: (isReferralLocked ? referralState.code : normalizeReferralCode(referralCode)) || null,
       });
       const data = res.data.data;
       establishSession(data);
