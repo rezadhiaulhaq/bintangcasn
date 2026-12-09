@@ -40,6 +40,7 @@ export default function AdminReferralsPage() {
   const [feedback, setFeedback] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
   const [copiedReportId, setCopiedReportId] = useState(null);
+  const [copiedPromoId, setCopiedPromoId] = useState(null);
 
   // Privacy visibility toggles (hidden as *** by default)
   const [showAllAmounts, setShowAllAmounts] = useState(false);
@@ -150,6 +151,25 @@ export default function AdminReferralsPage() {
       setTimeout(() => setCopiedReportId((cur) => (cur === refObj.id ? null : cur)), 2000);
     } catch {
       setFeedback({ type: 'info', text: `Salin link laporan manual: ${link}` });
+    }
+  };
+
+  const handleCopyPromoMessage = async (refObj) => {
+    const link = `${window.location.origin}/?ref=${refObj.code}`;
+    const promoText = [
+      'Buat teman-teman yang lagi persiapan CPNS 2026, yuk ikut Tryout Akbar SKD di Bintang CASN.',
+      '',
+      'Simulasi CAT 110 soal lengkap dengan pembahasan, ranking nasional, dan bisa pilih jam ujian sendiri (tanggal 10-20 Desember).',
+      '',
+      'Daftar langsung lewat link di bawah ini:',
+      link,
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(promoText);
+      setCopiedPromoId(refObj.id);
+      setTimeout(() => setCopiedPromoId((cur) => (cur === refObj.id ? null : cur)), 2000);
+    } catch {
+      setFeedback({ type: 'info', text: `Salin pesan promosi manual:\n${promoText}` });
     }
   };
 
@@ -318,6 +338,14 @@ export default function AdminReferralsPage() {
                               {copiedReportId === r.id ? <><Check className="w-3.5 h-3.5 text-[#15803D]" /> Link Laporan</> : <><Copy className="w-3.5 h-3.5" /> Laporan</>}
                             </button>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => handleCopyPromoMessage(r)}
+                            title="Salin pesan promosi siap sebar dengan link referal ini"
+                            className="shrink-0 px-2.5 py-1 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] text-xs font-bold text-[#15803D] hover:bg-[#D1FAE5] inline-flex items-center gap-1"
+                          >
+                            {copiedPromoId === r.id ? <><Check className="w-3.5 h-3.5 text-[#15803D]" /> Pesan Disalin</> : <><Copy className="w-3.5 h-3.5" /> Pesan</>}
+                          </button>
                         </div>
                       </td>
                       <td className="p-4">
