@@ -4,7 +4,7 @@ import {
   Clock, Award, BarChart3, CheckCircle2,
   Calendar, ArrowRight, BookOpen, Lock, Users,
   Menu, X, Layers, Plus, Home, User as UserIcon, LayoutGrid, Send, Settings, Check,
-  ChevronDown, RefreshCw, QrCode, FileDown, ShieldAlert, MessageCircle, Flag,
+  ChevronDown, RefreshCw, QrCode, FileDown, ShieldAlert, Mail, Flag,
   Copy, Upload, Tag, Loader2, Quote, Star, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import api, { BASE_ORIGIN } from '../services/api';
@@ -150,7 +150,7 @@ export default function LandingPage() {
   const [priceError, setPriceError] = useState(false);
   const [landingPackages, setLandingPackages] = useState([]);
   const [qrisInfo, setQrisInfo] = useState({});
-  const [adminWhatsapp, setAdminWhatsapp] = useState('');
+  const [supportEmail, setSupportEmail] = useState('support@bintangcasn.com');
   const [activeSubtestIdx, setActiveSubtestIdx] = useState(0);
 
   // Interactive controls across sections
@@ -240,7 +240,7 @@ export default function LandingPage() {
         const data = res.data.data || {};
         setQrisInfo(data);
         if (data.tryout_price) setPrice(Number(data.tryout_price));
-        if (data.admin_whatsapp) setAdminWhatsapp(String(data.admin_whatsapp));
+        if (data.support_email) setSupportEmail(String(data.support_email));
       })
       .catch(() => {
         setPriceError(true);
@@ -604,7 +604,6 @@ export default function LandingPage() {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
-  const waDigits = adminWhatsapp.replace(/[^\d]/g, '');
 
   return (
     <div className="min-h-screen bg-[#FDFEFF] text-[#1E2030]">
@@ -2458,17 +2457,6 @@ export default function LandingPage() {
               <p className="text-sm text-[#525866] leading-relaxed">
                 Jawaban ringkas mengenai sistem penilaian SKD, mekanisme pembayaran QRIS, dan keandalan ujian saat koneksi tidak stabil.
               </p>
-              {waDigits && (
-                <a
-                  href={`https://wa.me/${waDigits}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-2 min-h-[44px] px-5 rounded-full bg-white text-[#2563EB] text-xs font-bold shadow-xs hover:bg-[#EFF6FF] transition-colors"
-                >
-                  <MessageCircle className="w-4 h-4" aria-hidden="true" />
-                  <span>Hubungi Admin via WhatsApp</span>
-                </a>
-              )}
             </div>
 
             <div className="lg:col-span-7 space-y-3">
@@ -2511,6 +2499,18 @@ export default function LandingPage() {
             <p className="text-xs sm:text-sm leading-relaxed max-w-sm">
               Platform simulasi ujian CAT dan latihan drilling soal SKD CPNS 2026–2027 untuk persiapan mandiri calon aparatur sipil negara.
             </p>
+            <div className="pt-1 space-y-1.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#525866]">
+                Kontak Bantuan Resmi
+              </p>
+              <a
+                href={`mailto:${supportEmail}`}
+                className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-full bg-white border border-slate-200 text-xs font-bold text-[#1E2030] hover:border-[#2563EB] hover:text-[#2563EB] transition-colors"
+              >
+                <Mail className="w-4 h-4 text-[#2563EB] shrink-0" aria-hidden="true" />
+                <span className="font-telemetry">{supportEmail}</span>
+              </a>
+            </div>
           </div>
 
           <div className="md:col-span-3 space-y-2.5 text-xs sm:text-sm">

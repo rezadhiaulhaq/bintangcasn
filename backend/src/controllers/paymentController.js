@@ -5,6 +5,7 @@ const { Payment, PaymentVerification, BatchRegistration, ExamBatch, SystemSettin
 const { logAudit } = require('../utils/auditLogger');
 const { sendAdminPaymentNotificationEmail } = require('../utils/mailer');
 const gatewayService = require('../services/paymentGatewayService');
+const env = require('../config/env');
 
 const QRIS_SETTING_KEYS = [
   'qris_merchant_name',
@@ -15,6 +16,7 @@ const QRIS_SETTING_KEYS = [
   'payment_gateway_enabled',
   'payment_gateway_provider',
   'admin_whatsapp',
+  'smtp_user',
 ];
 
 async function fetchQrisInfo() {
@@ -23,6 +25,11 @@ async function fetchQrisInfo() {
   rows.forEach((r) => {
     info[r.setting_key] = r.setting_value;
   });
+  const supportEmail =
+    String(info.smtp_user || env.smtp?.user || 'support@bintangcasn.com').trim() ||
+    'support@bintangcasn.com';
+  delete info.smtp_user;
+  info.support_email = supportEmail;
   return info;
 }
 
