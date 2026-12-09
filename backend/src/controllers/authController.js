@@ -143,7 +143,10 @@ async function createParticipantAccount({ full_name, email, whatsapp, password, 
     throw err;
   }
 
-  const activeReferral = await batchService.resolveActiveReferral(referralCode, tx);
+  const cleanReferralCode = batchService.normalizeReferralCode(referralCode);
+  const activeReferral = cleanReferralCode
+    ? await batchService.resolveActiveReferral(cleanReferralCode, tx)
+    : null;
   const password_hash = await bcrypt.hash(password, 10);
   const user = await User.create(
     {
@@ -152,7 +155,7 @@ async function createParticipantAccount({ full_name, email, whatsapp, password, 
       whatsapp: whatsapp.trim(),
       password_hash,
       email_verified_at: autoVerify ? new Date() : null,
-      referred_by_code: activeReferral?.code || null,
+      referred_by_code: activeReferral?.code || cleanReferralCode || null,
     },
     { transaction: tx }
   );

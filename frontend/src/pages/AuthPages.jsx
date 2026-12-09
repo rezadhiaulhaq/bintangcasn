@@ -10,7 +10,7 @@ import {
 import api, { BASE_ORIGIN } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import { formatRupiah, formatTimeShort, formatSeconds } from '../utils/formatters';
-import { getInitialReferralState, normalizeReferralCode } from '../utils/referral';
+import { captureReferralFromSearch, getInitialReferralState, normalizeReferralCode, setStoredReferralCode } from '../utils/referral';
 import CustomSelect, { buildBatchSelectOption } from '../components/CustomSelect';
 import PublicNavbar from '../components/PublicNavbar';
 import BrandLogo from '../components/BrandLogo';
@@ -177,13 +177,12 @@ export function RegisterPage() {
   const location = useLocation();
   const [referralState, setReferralState] = useState(() => getInitialReferralState());
   const [referralCode, setReferralCode] = useState(referralState.code);
-  const isReferralLocked = referralState.locked;
 
   useEffect(() => {
-    const next = getInitialReferralState();
-    if (next.locked && next.code) {
-      setReferralState(next);
-      setReferralCode(next.code);
+    const fromUrl = captureReferralFromSearch(location.search);
+    if (fromUrl) {
+      setReferralState({ code: fromUrl, fromLink: true });
+      setReferralCode(fromUrl);
     }
   }, [location.search]);
 
@@ -335,7 +334,7 @@ export function RegisterPage() {
         formation_track: formationTrack,
         package_plan: selectedPlan,
         voucher_code: voucherCode.trim() || null,
-        referral_code: (isReferralLocked ? referralState.code : normalizeReferralCode(referralCode)) || null,
+        referral_code: normalizeReferralCode(referralCode) || null,
       });
       const data = res.data.data;
       establishSession(data);
@@ -739,11 +738,11 @@ export function RegisterPage() {
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-1.5">
                     <label htmlFor="reg-referral" className="block text-xs font-bold text-[#1E2030]">
-                      Kode Referal {isReferralLocked ? '' : '(Opsional)'}
+                      Kode Referal (Opsional)
                     </label>
-                    {isReferralLocked && (
+                    {referralState.code && referralCode === referralState.code && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-[10px] font-bold text-[#1D4ED8]">
-                        Terkunci dari Link Referal
+                        Dari Link Referal
                       </span>
                     )}
                   </div>
@@ -751,17 +750,13 @@ export function RegisterPage() {
                     id="reg-referral"
                     type="text"
                     value={referralCode}
-                    readOnly={isReferralLocked}
-                    disabled={isReferralLocked}
                     onChange={(e) => {
-                      if (!isReferralLocked) setReferralCode(normalizeReferralCode(e.target.value));
+                      const clean = normalizeReferralCode(e.target.value);
+                      setReferralCode(clean);
+                      setStoredReferralCode(clean);
                     }}
                     placeholder="Masukkan kode referal jika ada"
-                    className={`w-full min-h-[44px] px-3.5 rounded-xl border text-sm font-telemetry uppercase outline-none ${
-                      isReferralLocked
-                        ? 'border-[#BFDBFE] bg-[#EFF6FF]/70 text-[#1D4ED8] font-bold cursor-not-allowed'
-                        : 'border-slate-200 bg-white text-[#1E2030] focus:border-[#2563EB]'
-                    }`}
+                    className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-white text-sm font-telemetry uppercase text-[#1E2030] focus:border-[#2563EB] outline-none"
                   />
                 </div>
 

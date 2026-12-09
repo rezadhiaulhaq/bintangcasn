@@ -46,11 +46,28 @@ export function getStoredReferralCode() {
   }
 }
 
+export function setStoredReferralCode(raw) {
+  try {
+    const clean = normalizeReferralCode(raw);
+    if (!clean) {
+      localStorage.removeItem(REFERRAL_STORAGE_KEY);
+      return '';
+    }
+    localStorage.setItem(
+      REFERRAL_STORAGE_KEY,
+      JSON.stringify({ code: clean, capturedAt: Date.now() })
+    );
+    return clean;
+  } catch {
+    return '';
+  }
+}
+
 export function getInitialReferralState() {
   const fromUrl = typeof window !== 'undefined' ? captureReferralFromSearch(window.location.search) : '';
   const code = fromUrl || getStoredReferralCode();
   return {
     code,
-    locked: Boolean(code),
+    fromLink: Boolean(fromUrl),
   };
 }

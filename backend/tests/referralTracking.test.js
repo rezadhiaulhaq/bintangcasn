@@ -90,14 +90,15 @@ test('Active referral attribution records referral_code on Payment with pure pri
   assert.equal(res1.payment.discount_amount, 0);
   assert.equal(res1.payment.base_amount, 25000);
 
-  // 2. Inactive or non-existent referral should not fail registration and stays null (organic)
+  // 2. Inactive or non-existent referral keeps referral_id = null (not counted in referrals)
+  //    while preserving referral_code as plain source text in payments
   const res2 = await batchService.registerForBatch({
     userId: user2.id,
     batchId: batch.id,
     referralCode: inactiveRefCode,
   });
   assert.equal(res2.payment.referral_id, null);
-  assert.equal(res2.payment.referral_code, null);
+  assert.equal(res2.payment.referral_code, inactiveRefCode);
 });
 
 after(async () => {

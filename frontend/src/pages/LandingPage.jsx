@@ -10,7 +10,7 @@ import {
 import api, { BASE_ORIGIN } from '../services/api';
 import { getSocket } from '../services/socket';
 import { formatRupiah, formatSeconds, formatTimeShort } from '../utils/formatters';
-import { getInitialReferralState, normalizeReferralCode } from '../utils/referral';
+import { captureReferralFromSearch, getInitialReferralState, normalizeReferralCode, setStoredReferralCode } from '../utils/referral';
 import { useAuth } from '../contexts/AuthContext';
 import CustomSelect, { buildBatchSelectOption } from '../components/CustomSelect';
 import PublicNavbar from '../components/PublicNavbar';
@@ -172,13 +172,12 @@ export default function LandingPage() {
   const location = useLocation();
   const [referralState, setReferralState] = useState(() => getInitialReferralState());
   const [bookingReferral, setBookingReferral] = useState(referralState.code);
-  const isReferralLocked = referralState.locked;
 
   useEffect(() => {
-    const next = getInitialReferralState();
-    if (next.locked && next.code) {
-      setReferralState(next);
-      setBookingReferral(next.code);
+    const fromUrl = captureReferralFromSearch(location.search);
+    if (fromUrl) {
+      setReferralState({ code: fromUrl, fromLink: true });
+      setBookingReferral(fromUrl);
     }
   }, [location.search]);
   const [voucherPreview, setVoucherPreview] = useState(null);
@@ -549,7 +548,7 @@ export default function LandingPage() {
         formation_track: bookingFormation,
         package_plan: selectedPlan,
         voucher_code: bookingVoucher.trim() || null,
-        referral_code: (isReferralLocked ? referralState.code : normalizeReferralCode(bookingReferral)) || null,
+        referral_code: normalizeReferralCode(bookingReferral) || null,
       });
       const data = res.data.data;
       establishSession(data);
@@ -2259,11 +2258,11 @@ export default function LandingPage() {
                     <div className="min-w-0">
                       <div className="flex items-center justify-between gap-2 mb-1.5">
                         <label htmlFor="booking-referral" className="block text-xs font-bold text-[#1E2030]">
-                          Kode Referal {isReferralLocked ? '' : '(Opsional)'}
+                          Kode Referal (Opsional)
                         </label>
-                        {isReferralLocked && (
+                        {referralState.code && bookingReferral === referralState.code && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-[10px] font-bold text-[#1D4ED8]">
-                            Terkunci dari Link Referal
+                            Dari Link Referal
                           </span>
                         )}
                       </div>
@@ -2271,17 +2270,13 @@ export default function LandingPage() {
                         id="booking-referral"
                         type="text"
                         value={bookingReferral}
-                        readOnly={isReferralLocked}
-                        disabled={isReferralLocked}
                         onChange={(e) => {
-                          if (!isReferralLocked) setBookingReferral(normalizeReferralCode(e.target.value));
+                          const clean = normalizeReferralCode(e.target.value);
+                          setBookingReferral(clean);
+                          setStoredReferralCode(clean);
                         }}
                         placeholder="Masukkan kode referal jika ada"
-                        className={`w-full min-h-[44px] px-3.5 rounded-xl border text-xs font-telemetry uppercase ${
-                          isReferralLocked
-                            ? 'border-[#BFDBFE] bg-[#EFF6FF]/70 text-[#1D4ED8] font-bold cursor-not-allowed'
-                            : 'border-slate-200 bg-white text-[#1E2030]'
-                        }`}
+                        className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-white text-xs font-telemetry uppercase text-[#1E2030] focus:border-[#2563EB] outline-none"
                       />
                     </div>
 

@@ -209,12 +209,20 @@ export default function AdminPaymentsPage() {
                   <td className="p-4">
                     {p.referral_code ? (
                       <div className="space-y-0.5">
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold font-telemetry bg-[#EFF6FF] text-[#1D4ED8] border border-[#DBEAFE]">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold font-telemetry border ${
+                            p.referral_id
+                              ? 'bg-[#EFF6FF] text-[#1D4ED8] border-[#DBEAFE]'
+                              : 'bg-slate-100 text-slate-700 border-slate-200'
+                          }`}
+                        >
                           {p.referral_code}
                         </span>
-                        {p.referral?.owner_name && (
+                        {p.referral?.owner_name ? (
                           <p className="text-[11px] text-slate-500">{p.referral.owner_name}</p>
-                        )}
+                        ) : !p.referral_id ? (
+                          <p className="text-[11px] text-slate-400">Tidak terdaftar</p>
+                        ) : null}
                       </div>
                     ) : (
                       <span className="text-xs text-slate-300">-</span>
@@ -305,7 +313,11 @@ export default function AdminPaymentsPage() {
                   <p>
                     <strong>Sumber Referal:</strong>{' '}
                     <span className="font-mono font-bold text-[#1D4ED8]">{verifyModal.payment.referral_code}</span>
-                    {verifyModal.payment.referral?.owner_name ? ` (${verifyModal.payment.referral.owner_name})` : ''}
+                    {verifyModal.payment.referral?.owner_name
+                      ? ` (${verifyModal.payment.referral.owner_name})`
+                      : !verifyModal.payment.referral_id
+                        ? ' (Tidak terdaftar)'
+                        : ''}
                   </p>
                 )}
                 {verifyModal.payment.payer_notes && <p><strong>Catatan Peserta:</strong> {verifyModal.payment.payer_notes}</p>}

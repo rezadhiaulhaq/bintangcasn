@@ -1864,9 +1864,7 @@ async function getReferralPayments(req, res) {
     }
 
     const { status, search, page = 1, limit = 20 } = req.query;
-    const baseWhere = {
-      [Op.or]: [{ referral_id: referral.id }, { referral_code: referral.code }],
-    };
+    const baseWhere = { referral_id: referral.id };
 
     const statusRows = await Payment.findAll({
       where: baseWhere,
@@ -1963,9 +1961,7 @@ async function getPublicReferralReport(req, res) {
       });
     }
 
-    const baseWhere = {
-      [Op.or]: [{ referral_id: referral.id }, { referral_code: referral.code }],
-    };
+    const baseWhere = { referral_id: referral.id };
 
     const [registeredUsersCount, statusRows, recentPayments] = await Promise.all([
       User.count({ where: { referred_by_code: referral.code } }),

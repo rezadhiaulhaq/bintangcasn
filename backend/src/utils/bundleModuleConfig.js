@@ -61,7 +61,7 @@ function normalizePackagePlan(rawPlan) {
 function getPackagePlanLabel(packagePlan) {
   return normalizePackagePlan(packagePlan) === 'MODUL_SERTIFIKAT'
     ? 'Paket Tryout + Modul & Sertifikat'
-    : 'Paket Tryout Reguler';
+    : 'Paket Tryout Reguler + Sertifikat';
 }
 
 module.exports = {

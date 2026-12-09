@@ -11,7 +11,7 @@ import api from '../../services/api';
 import { getSocket } from '../../services/socket';
 import { useAuth } from '../../contexts/AuthContext';
 import { formatRupiah, formatTimeShort, computeBatchWindowMs } from '../../utils/formatters';
-import { getStoredReferralCode } from '../../utils/referral';
+import { getStoredReferralCode, normalizeReferralCode, setStoredReferralCode } from '../../utils/referral';
 import { participantNav } from './participantNav';
 
 function getSeatBadge(remaining) {
@@ -117,6 +117,7 @@ export default function BatchSchedulePage() {
       formation_track: 'UMUM',
       package_plan: 'REGULER',
       voucher_code: '',
+      referral_code: getStoredReferralCode() || '',
       voucherPreview: null,
       voucherErr: '',
     });
@@ -151,7 +152,7 @@ export default function BatchSchedulePage() {
         formation_track: regModal.formation_track,
         package_plan: regModal.package_plan || 'REGULER',
         voucher_code: regModal.voucher_code.trim() || null,
-        referral_code: getStoredReferralCode() || null,
+        referral_code: normalizeReferralCode(regModal.referral_code) || null,
       });
       const result = res.data?.data || {};
       setRegModal(null);
@@ -801,6 +802,24 @@ export default function BatchSchedulePage() {
                   )}
                 </div>
               )}
+
+              <div className="space-y-1.5">
+                <label htmlFor="modal-referral-input" className="block text-xs font-bold text-[#1E2030]">
+                  Kode Referal (Opsional)
+                </label>
+                <input
+                  id="modal-referral-input"
+                  type="text"
+                  value={regModal.referral_code || ''}
+                  onChange={(e) => {
+                    const clean = normalizeReferralCode(e.target.value);
+                    setRegModal((m) => ({ ...m, referral_code: clean }));
+                    setStoredReferralCode(clean);
+                  }}
+                  placeholder="Masukkan kode referal jika ada"
+                  className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-white text-sm uppercase font-telemetry text-[#1E2030] focus:border-[#2563EB] outline-none"
+                />
+              </div>
 
               <div className="flex justify-end gap-2.5 pt-2">
                 <button

@@ -22,11 +22,16 @@ const {
   normalizePackagePlan,
 } = require('../utils/bundleModuleConfig');
 
-async function resolveActiveReferral(rawCode, tx = null) {
-  const cleanCode = String(rawCode || '')
+function normalizeReferralCode(rawCode) {
+  return String(rawCode || '')
     .trim()
     .toUpperCase()
-    .replace(/[^A-Z0-9_-]/g, '');
+    .replace(/[^A-Z0-9_-]/g, '')
+    .slice(0, 40);
+}
+
+async function resolveActiveReferral(rawCode, tx = null) {
+  const cleanCode = normalizeReferralCode(rawCode);
   if (!cleanCode) return null;
   const opts = { where: { code: cleanCode, is_active: true } };
   if (tx) opts.transaction = tx;
@@ -372,12 +377,14 @@ async function registerForBatch({
       );
     }
 
-    let candidateReferralCode = referralCode;
+    let candidateReferralCode = normalizeReferralCode(referralCode);
     if (!candidateReferralCode) {
       const refUser = await User.findByPk(userId, { attributes: ['referred_by_code'], transaction: tx });
-      candidateReferralCode = refUser?.referred_by_code || null;
+      candidateReferralCode = normalizeReferralCode(refUser?.referred_by_code);
     }
-    const activeReferral = await resolveActiveReferral(candidateReferralCode, tx);
+    const activeReferral = candidateReferralCode
+      ? await resolveActiveReferral(candidateReferralCode, tx)
+      : null;
 
     const discountAmount = voucherResult ? voucherResult.discountAmount : 0;
     const netAmount = Math.max(0, baseAmount - discountAmount);
@@ -419,7 +426,7 @@ async function registerForBatch({
         voucher_id: voucherResult?.voucher?.id || null,
         voucher_code: voucherResult?.voucher?.code || null,
         referral_id: activeReferral?.id || null,
-        referral_code: activeReferral?.code || null,
+        referral_code: activeReferral?.code || candidateReferralCode || null,
         unique_code: uniqueCode,
         total_amount: totalAmount,
         package_plan: cleanPlan,
@@ -514,5 +521,6 @@ module.exports = {
   resolvePlanBaseAmount,
   findSuggestedBatch,
   evaluateVoucher,
+  normalizeReferralCode,
   resolveActiveReferral,
 };
