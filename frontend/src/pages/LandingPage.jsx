@@ -2175,7 +2175,7 @@ export default function LandingPage() {
                           : 'text-[#525866] hover:text-[#1E2030]'
                       }`}
                     >
-                      <span className="text-[11px] sm:text-xs font-bold leading-tight">Modul &amp; Sertifikat</span>
+                      <span className="text-[11px] sm:text-xs font-bold leading-tight">Plus Modul</span>
                       <span className={`text-[11px] font-telemetry font-bold mt-0.5 whitespace-nowrap ${selectedPlan === 'MODUL_SERTIFIKAT' ? 'text-blue-100' : 'text-[#1D4ED8]'}`}>
                         Rp 30.000
                       </span>

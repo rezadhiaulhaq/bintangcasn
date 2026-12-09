@@ -744,7 +744,7 @@ export default function BatchSchedulePage() {
                           : 'text-[#525866] hover:text-[#1E2030]'
                       }`}
                     >
-                      Modul &amp; Sertifikat ({formatRupiah(30000)})
+                      Plus Modul ({formatRupiah(30000)})
                     </button>
                   </div>
                 </div>
