@@ -17,6 +17,7 @@ import PublicNavbar from '../components/PublicNavbar';
 import BrandLogo from '../components/BrandLogo';
 import QrisDownloadButton from '../components/QrisDownloadButton';
 import ProofUploadConfirm from '../components/ProofUploadConfirm';
+import PasswordInput from '../components/PasswordInput';
 
 const SKD_PREVIEW_ITEMS = [
   {
@@ -2372,9 +2373,8 @@ export default function LandingPage() {
                       <label htmlFor="booking-password" className="block text-xs font-bold text-[#1E2030] mb-1.5">
                         Password Akun
                       </label>
-                      <input
+                      <PasswordInput
                         id="booking-password"
-                        type="password"
                         value={bookingForm.password}
                         onChange={(e) => setBookingForm((f) => ({ ...f, password: e.target.value }))}
                         placeholder="Minimal 8 karakter"
@@ -2387,9 +2387,8 @@ export default function LandingPage() {
                       <label htmlFor="booking-confirm-password" className="block text-xs font-bold text-[#1E2030] mb-1.5">
                         Konfirmasi Password
                       </label>
-                      <input
+                      <PasswordInput
                         id="booking-confirm-password"
-                        type="password"
                         value={bookingForm.confirm_password}
                         onChange={(e) => setBookingForm((f) => ({ ...f, confirm_password: e.target.value }))}
                         placeholder="Ulangi password Anda"

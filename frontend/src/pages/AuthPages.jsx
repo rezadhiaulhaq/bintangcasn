@@ -16,6 +16,7 @@ import PublicNavbar from '../components/PublicNavbar';
 import BrandLogo from '../components/BrandLogo';
 import QrisDownloadButton from '../components/QrisDownloadButton';
 import ProofUploadConfirm from '../components/ProofUploadConfirm';
+import PasswordInput from '../components/PasswordInput';
 
 const loginSchema = z.object({
   email: z.string().email('Email tidak valid'),
@@ -84,7 +85,7 @@ export function LoginPage() {
             </div>
             <div>
               <label className="block text-xs font-bold text-[#1E2030] mb-1.5">Password</label>
-              <input {...register('password')} type="password" className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 text-sm focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 outline-none" placeholder="Minimal 8 karakter" />
+              <PasswordInput {...register('password')} className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 text-sm focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 outline-none" placeholder="Minimal 8 karakter" />
               {errors.password && <p className="text-xs text-[#B91C1C] mt-1">{errors.password.message}</p>}
             </div>
             <div className="flex justify-end">
@@ -588,12 +589,12 @@ export function RegisterPage() {
               </div>
               <div>
                 <label htmlFor="reg-password" className="block text-xs font-bold text-[#1E2030] mb-1.5">Password</label>
-                <input id="reg-password" {...register('password')} type="password" className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-white text-sm focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 outline-none" placeholder="Minimal 8 karakter" />
+                <PasswordInput id="reg-password" {...register('password')} className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-white text-sm focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 outline-none" placeholder="Minimal 8 karakter" />
                 {errors.password && <p className="text-xs text-[#B91C1C] mt-1">{errors.password.message}</p>}
               </div>
               <div>
                 <label htmlFor="reg-confirm-password" className="block text-xs font-bold text-[#1E2030] mb-1.5">Konfirmasi Password</label>
-                <input id="reg-confirm-password" {...register('confirm_password')} type="password" className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-white text-sm focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 outline-none" placeholder="Ulangi password Anda" />
+                <PasswordInput id="reg-confirm-password" {...register('confirm_password')} className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-white text-sm focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 outline-none" placeholder="Ulangi password Anda" />
                 {errors.confirm_password && <p className="text-xs text-[#B91C1C] mt-1">{errors.confirm_password.message}</p>}
               </div>
             </div>
@@ -919,12 +920,12 @@ export function ResetPasswordPage() {
           <form onSubmit={handleSubmit(onSubmit)} className="mt-5 space-y-4">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Password Baru</label>
-              <input {...register('password')} type="password" className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" placeholder="Minimal 8 karakter" />
+              <PasswordInput {...register('password')} className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" placeholder="Minimal 8 karakter" />
               {errors.password && <p className="text-xs text-rose-600 mt-1">{errors.password.message}</p>}
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Konfirmasi Password Baru</label>
-              <input {...register('confirm_password')} type="password" className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" placeholder="Ulangi password baru" />
+              <PasswordInput {...register('confirm_password')} className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" placeholder="Ulangi password baru" />
               {errors.confirm_password && <p className="text-xs text-rose-600 mt-1">{errors.confirm_password.message}</p>}
             </div>
             <button type="submit" disabled={isSubmitting} className="w-full py-2.5 rounded-lg bg-blue-600 text-white font-semibold text-sm hover:bg-blue-700 disabled:opacity-60">
