@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import api, { BASE_ORIGIN } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
-import { formatRupiah, formatTimeShort, formatSeconds } from '../utils/formatters';
+import { formatRupiah, formatTimeShort, formatSeconds, isBatchOpenForRegistration } from '../utils/formatters';
 import { captureReferralFromSearch, getInitialReferralState, normalizeReferralCode, setStoredReferralCode } from '../utils/referral';
 import CustomSelect, { buildBatchSelectOption } from '../components/CustomSelect';
 import PublicNavbar from '../components/PublicNavbar';
@@ -191,10 +191,7 @@ export function RegisterPage() {
     setBatchesError(false);
     api.get('/batches')
       .then((res) => {
-        const todayStr = new Date().toISOString().slice(0, 10);
-        const upcoming = (res.data.data || []).filter(
-          (b) => ['OPEN', 'FULL'].includes(b.registration_status) && (!b.exam_date || b.exam_date >= todayStr)
-        );
+        const upcoming = (res.data.data || []).filter((b) => isBatchOpenForRegistration(b));
         setBatches(upcoming);
         const firstAvailable = upcoming.find((b) => (b.max_participants - b.registered_count) > 0) || null;
         if (firstAvailable) {
@@ -202,6 +199,8 @@ export function RegisterPage() {
             if (cur && upcoming.some((b) => b.id === cur && (b.max_participants - b.registered_count) > 0)) return cur;
             return firstAvailable.id;
           });
+        } else {
+          setSelectedBatchId('');
         }
       })
       .catch(() => {

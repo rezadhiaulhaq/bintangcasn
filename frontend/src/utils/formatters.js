@@ -47,3 +47,14 @@ export function computeBatchWindowMs(batch) {
       : endByDuration;
   return { startMs, endMs };
 }
+
+export function isBatchOpenForRegistration(batch, nowMs = Date.now()) {
+  if (!batch) return false;
+  if (!['OPEN', 'FULL'].includes(batch.registration_status)) return false;
+  if (['ONGOING', 'COMPLETED', 'CANCELLED'].includes(batch.exam_status)) return false;
+  if (batch.schedule_mode === 'FLEXIBLE') return true;
+  const isTesting = String(batch.name || '').toLowerCase().includes('testing');
+  if (isTesting || !batch.exam_date || !batch.start_time) return true;
+  const { startMs } = computeBatchWindowMs(batch);
+  return startMs <= 0 || nowMs < startMs;
+}

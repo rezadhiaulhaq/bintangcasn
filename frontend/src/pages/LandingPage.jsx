@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import api, { BASE_ORIGIN } from '../services/api';
 import { getSocket } from '../services/socket';
-import { formatRupiah, formatSeconds, formatTimeShort } from '../utils/formatters';
+import { formatRupiah, formatSeconds, formatTimeShort, isBatchOpenForRegistration } from '../utils/formatters';
 import { captureReferralFromSearch, getInitialReferralState, normalizeReferralCode, setStoredReferralCode } from '../utils/referral';
 import { useAuth } from '../contexts/AuthContext';
 import CustomSelect, { buildBatchSelectOption } from '../components/CustomSelect';
@@ -210,12 +210,17 @@ export default function LandingPage() {
     api.get('/batches')
       .then((res) => {
         const all = res.data.data || [];
-        const open = all.filter((b) => b.registration_status === 'OPEN');
-        const list = (open.length > 0 ? open : all).slice(0, 8);
+        const upcoming = all.filter((b) => isBatchOpenForRegistration(b));
+        const open = upcoming.filter((b) => b.registration_status === 'OPEN');
+        const list = (open.length > 0 ? open : upcoming).slice(0, 8);
         setBatches(list);
         if (open.length > 0) {
           const firstAvail = open.find((b) => b.max_participants - b.registered_count > 0) || open[0];
           setSelectedBatchId((cur) => (cur && open.some((b) => b.id === cur) ? cur : firstAvail.id));
+        } else if (list.length > 0) {
+          setSelectedBatchId(list[0].id);
+        } else {
+          setSelectedBatchId('');
         }
       })
       .catch(() => {
@@ -261,7 +266,9 @@ export default function LandingPage() {
     const onBatchUpdated = (payload) => {
       if (!payload?.batchId) return;
       setBatches((prev) =>
-        prev.map((b) => (b.id === payload.batchId ? { ...b, ...payload } : b))
+        prev
+          .map((b) => (b.id === payload.batchId ? { ...b, ...payload } : b))
+          .filter((b) => isBatchOpenForRegistration(b))
       );
     };
     socket.on('packages:updated', onPackagesUpdated);

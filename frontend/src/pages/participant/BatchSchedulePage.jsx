@@ -10,7 +10,7 @@ import QrisPaymentModal from '../../components/QrisPaymentModal';
 import api from '../../services/api';
 import { getSocket } from '../../services/socket';
 import { useAuth } from '../../contexts/AuthContext';
-import { formatRupiah, formatTimeShort, computeBatchWindowMs } from '../../utils/formatters';
+import { formatRupiah, formatTimeShort, computeBatchWindowMs, isBatchOpenForRegistration } from '../../utils/formatters';
 import { getStoredReferralCode, normalizeReferralCode, setStoredReferralCode } from '../../utils/referral';
 import { participantNav } from './participantNav';
 
@@ -261,17 +261,9 @@ export default function BatchSchedulePage() {
   const nextMyReg = upcomingMyRegs[0] || null;
 
   const batchDates = batches
-    .filter((b) => ['OPEN', 'FULL'].includes(b.registration_status) && (!b.exam_date || b.exam_date >= todayStr))
+    .filter((b) => isBatchOpenForRegistration(b))
     .map((b) => b.exam_date)
     .filter(Boolean);
-
-  const isBatchStartPassed = (b) => {
-    if (!b || b.schedule_mode === 'FLEXIBLE') return false;
-    const isTesting = String(b.name || '').toLowerCase().includes('testing');
-    if (isTesting || !b.exam_date || !b.start_time) return false;
-    const startMs = new Date(`${b.exam_date}T${b.start_time}+07:00`).getTime();
-    return startMs > 0 && Date.now() >= startMs;
-  };
 
   const filteredBatches = batches.filter((b) => {
     const myReg = regByBatchId.get(b.id);
@@ -282,9 +274,9 @@ export default function BatchSchedulePage() {
     if (viewFilter === 'UNFINISHED') return isUserUnfinished;
     if (viewFilter === 'COMPLETED') return isUserFinished;
     if (selectedDate) {
-      return (['OPEN', 'FULL'].includes(b.registration_status) && !isBatchStartPassed(b)) || isUserFinished || isUserUnfinished;
+      return isBatchOpenForRegistration(b) || isUserFinished || isUserUnfinished;
     }
-    return (!b.exam_date || b.exam_date >= todayStr) && ['OPEN', 'FULL'].includes(b.registration_status) && (!isBatchStartPassed(b) || isUserUnfinished);
+    return isBatchOpenForRegistration(b) || isUserUnfinished;
   });
 
   const isRegBeforeSchedule = (reg, batchObj = reg?.batch) => {

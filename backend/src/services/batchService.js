@@ -232,6 +232,7 @@ async function findSuggestedBatch(currentBatch) {
       exam_date: currentBatch.exam_date,
       batch_number: { [Op.gt]: currentBatch.batch_number },
       registration_status: 'OPEN',
+      exam_status: 'SCHEDULED',
     },
     order: [['batch_number', 'ASC']],
   });
@@ -241,6 +242,7 @@ async function findSuggestedBatch(currentBatch) {
     where: {
       exam_date: { [Op.gt]: currentBatch.exam_date },
       registration_status: 'OPEN',
+      exam_status: 'SCHEDULED',
     },
     order: [
       ['exam_date', 'ASC'],

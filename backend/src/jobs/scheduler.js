@@ -47,7 +47,7 @@ function startBackgroundJobs(io) {
             });
           }
         } else if (batch.exam_status === 'SCHEDULED' && now >= startDt && now < endDt) {
-          await batch.update({ exam_status: 'ONGOING' });
+          await batch.update({ exam_status: 'ONGOING', registration_status: 'CLOSED' });
           if (Number(batch.dummy_seats || 0) > 0) {
             await syncDummyProgressForBatch(batch, io);
           }
@@ -55,6 +55,7 @@ function startBackgroundJobs(io) {
             io.emit('batch:updated', {
               batchId: batch.id,
               exam_status: 'ONGOING',
+              registration_status: 'CLOSED',
             });
           }
         } else if (batch.exam_status === 'ONGOING') {
