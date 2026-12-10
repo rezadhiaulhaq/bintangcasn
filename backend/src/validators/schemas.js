@@ -32,6 +32,7 @@ const createBatchSchema = z.object({
   end_time: z.string().min(4),
   duration_minutes: z.coerce.number().int().min(1).max(300),
   max_participants: z.coerce.number().int().min(1).max(100),
+  dummy_seats: z.coerce.number().int().min(0).max(100).optional().default(0),
   price: z.coerce.number().int().min(0).nullable().optional(),
   is_free: z.boolean().optional(),
   schedule_mode: z.enum(['FIXED', 'FLEXIBLE']).optional(),

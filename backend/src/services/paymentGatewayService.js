@@ -14,6 +14,7 @@ const { getBundleModuleConfig } = require('../utils/bundleModuleConfig');
 const { logAudit } = require('../utils/auditLogger');
 const { createNotification } = require('./notificationService');
 const { sendWhatsApp } = require('./whatsappService');
+const { computeBatchOccupancy } = require('./dummyBatchService');
 
 async function getGatewayConfig() {
   const keys = [
@@ -203,10 +204,11 @@ async function settleGatewayPayment({ transactionCode, status = 'PAID', rawPaylo
         where: { batch_id: batch.id, status: { [Op.in]: ['RESERVED', 'WAITING_VERIFICATION', 'APPROVED'] } },
         transaction: tx,
       });
+      const occ = computeBatchOccupancy(batch, activeCount);
       await batch.update(
         {
-          registered_count: activeCount,
-          registration_status: activeCount >= batch.max_participants ? 'FULL' : 'OPEN',
+          registered_count: occ.totalOccupied,
+          registration_status: occ.isFull ? 'FULL' : 'OPEN',
         },
         { transaction: tx }
       );

@@ -5,6 +5,7 @@ const { Payment, PaymentVerification, BatchRegistration, ExamBatch, SystemSettin
 const { logAudit } = require('../utils/auditLogger');
 const { sendAdminPaymentNotificationEmail } = require('../utils/mailer');
 const gatewayService = require('../services/paymentGatewayService');
+const { computeBatchOccupancy } = require('../services/dummyBatchService');
 const env = require('../config/env');
 
 const QRIS_SETTING_KEYS = [
@@ -225,14 +226,15 @@ async function cancelPayment(req, res) {
         },
         transaction: tx,
       });
-      const newStatus = activeCount >= batch.max_participants ? 'FULL' : 'OPEN';
+      const occ = computeBatchOccupancy(batch, activeCount);
+      const newStatus = occ.isFull ? 'FULL' : 'OPEN';
       await batch.update(
-        { registered_count: activeCount, registration_status: newStatus },
+        { registered_count: occ.totalOccupied, registration_status: newStatus },
         { transaction: tx }
       );
       batchPayload = {
         batchId: batch.id,
-        registered_count: activeCount,
+        registered_count: occ.totalOccupied,
         max_participants: batch.max_participants,
         registration_status: newStatus,
       };

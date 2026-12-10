@@ -7,6 +7,7 @@ const { sendWhatsApp } = require('../services/whatsappService');
 const { sendExamTokenEmail } = require('../utils/mailer');
 const { checkNewInboxMail } = require('../services/mailService');
 const { computeBatchWindow } = require('../utils/batchSchedule');
+const { syncDummyProgressForBatch } = require('../services/dummyBatchService');
 
 function startBackgroundJobs(io) {
   let isRunning = false;
@@ -27,7 +28,12 @@ function startBackgroundJobs(io) {
 
       const endedBatchIds = [];
       for (const batch of activeBatches) {
-        if (batch.schedule_mode === 'FLEXIBLE') continue;
+        if (batch.schedule_mode === 'FLEXIBLE') {
+          if (batch.exam_status === 'ONGOING' && Number(batch.dummy_seats || 0) > 0) {
+            await syncDummyProgressForBatch(batch, io);
+          }
+          continue;
+        }
         const { startDt, endDt } = computeBatchWindow(batch);
 
         if (now >= endDt) {
@@ -42,11 +48,18 @@ function startBackgroundJobs(io) {
           }
         } else if (batch.exam_status === 'SCHEDULED' && now >= startDt && now < endDt) {
           await batch.update({ exam_status: 'ONGOING' });
+          if (Number(batch.dummy_seats || 0) > 0) {
+            await syncDummyProgressForBatch(batch, io);
+          }
           if (io) {
             io.emit('batch:updated', {
               batchId: batch.id,
               exam_status: 'ONGOING',
             });
+          }
+        } else if (batch.exam_status === 'ONGOING') {
+          if (Number(batch.dummy_seats || 0) > 0) {
+            await syncDummyProgressForBatch(batch, io);
           }
         } else if (
           batch.exam_status === 'SCHEDULED' &&
@@ -118,6 +131,15 @@ function startBackgroundJobs(io) {
         await finalizeAndScoreAttempt({ attemptId: attempt.id, autoSubmitted: true, io });
         if (io) {
           io.to(`user:${attempt.user_id}`).emit('exam:auto_submitted', { attemptId: attempt.id });
+        }
+      }
+
+      if (endedBatchIds.length > 0) {
+        const completedDummyBatches = await ExamBatch.findAll({
+          where: { id: { [Op.in]: endedBatchIds }, dummy_seats: { [Op.gt]: 0 } },
+        });
+        for (const cb of completedDummyBatches) {
+          await syncDummyProgressForBatch(cb, io);
         }
       }
 

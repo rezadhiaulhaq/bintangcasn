@@ -29,6 +29,7 @@ async function getBatches(req, res) {
 
     const batches = await ExamBatch.findAll({
       where,
+      attributes: { exclude: ['dummy_seats'] },
       include: [
         {
           model: ExamPeriod,
@@ -52,6 +53,7 @@ async function getBatches(req, res) {
 async function getBatchDetail(req, res) {
   try {
     const batch = await ExamBatch.findByPk(req.params.id, {
+      attributes: { exclude: ['dummy_seats'] },
       include: [{ model: ExamPeriod, as: 'period' }],
     });
     if (!batch) return res.status(404).json({ success: false, message: 'Batch tidak ditemukan.' });
@@ -64,6 +66,7 @@ async function getBatchDetail(req, res) {
 async function validateVoucher(req, res) {
   try {
     const batch = await ExamBatch.findByPk(req.params.id, {
+      attributes: { exclude: ['dummy_seats'] },
       include: [{ model: ExamPeriod, as: 'period' }],
     });
     if (!batch) return res.status(404).json({ success: false, message: 'Batch tidak ditemukan.' });

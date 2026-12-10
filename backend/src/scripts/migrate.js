@@ -1,5 +1,6 @@
 const { DataTypes } = require('sequelize');
-const { sequelize, QuestionCategory, SystemSetting } = require('../models');
+const { sequelize, QuestionCategory, SystemSetting, DummyParticipant } = require('../models');
+const { ensureMasterDummyParticipants } = require('../utils/dummyParticipants');
 
 async function ensureColumn(queryInterface, tableName, columnName, definition) {
   const desc = await queryInterface.describeTable(tableName);
@@ -55,6 +56,11 @@ async function migrate() {
     await ensureColumn(qi, 'exam_periods', 'formation_tracks_json', {
       type: DataTypes.JSON,
       allowNull: true,
+    });
+    await ensureColumn(qi, 'exam_batches', 'dummy_seats', {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 0,
     });
     await ensureColumn(qi, 'exam_batches', 'is_free', {
       type: DataTypes.BOOLEAN,
@@ -260,7 +266,8 @@ async function migrate() {
       );
     }
 
-    console.log('Migration completed successfully (all tables, CASN categories, and version ledger verified).');
+    const dummyMasterCount = await ensureMasterDummyParticipants(DummyParticipant);
+    console.log(`Migration completed successfully (all tables, CASN categories, ${dummyMasterCount} dummy profiles, and version ledger verified).`);
     process.exit(0);
   } catch (err) {
     console.error('Migration failed:', err);

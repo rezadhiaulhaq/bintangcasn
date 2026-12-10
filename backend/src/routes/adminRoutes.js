@@ -33,6 +33,7 @@ router.post('/periods', requirePermission('MANAGE_BATCHES'), validateBody(create
 router.put('/periods/:id', requirePermission('MANAGE_BATCHES'), validateBody(updatePeriodSchema), adminController.updatePeriod);
 router.delete('/periods/:id', requirePermission('MANAGE_BATCHES'), adminController.deletePeriod);
 
+router.get('/batches', requirePermission('MANAGE_BATCHES', 'VIEW_MONITORING'), adminController.listBatches);
 router.post('/batches', requirePermission('MANAGE_BATCHES'), validateBody(createBatchSchema), adminController.createBatch);
 router.post('/batches/generate-daily', requirePermission('MANAGE_BATCHES'), adminController.generateDailyBatches);
 router.put('/batches/:id', requirePermission('MANAGE_BATCHES'), validateBody(updateBatchSchema), adminController.updateBatch);

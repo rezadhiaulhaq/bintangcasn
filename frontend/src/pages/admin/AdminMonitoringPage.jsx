@@ -529,6 +529,11 @@ export default function AdminMonitoringPage() {
                                 >
                                   {a.user?.full_name}
                                 </h3>
+                                {a.is_dummy && (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                    DUMMY
+                                  </span>
+                                )}
                               </div>
                               <p className={`text-[11px] truncate ${isCheat ? 'text-rose-800' : 'text-slate-500'}`}>
                                 {a.user?.email}
@@ -602,54 +607,62 @@ export default function AdminMonitoringPage() {
                         </div>
 
                         <div className="flex flex-wrap gap-1.5 pt-2 border-t border-black/5">
-                          {a.status === 'IN_PROGRESS' && (
+                          {a.is_dummy ? (
+                            <span className="text-[11px] font-medium text-slate-400">
+                              Peserta dummy (seeding otomatis)
+                            </span>
+                          ) : (
                             <>
+                              {a.status === 'IN_PROGRESS' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      await api.post(`/admin/attempts/${a.id}/extend-time`, { extra_minutes: 10 });
+                                      load();
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white text-blue-700 border border-blue-200 text-xs font-semibold hover:bg-blue-50"
+                                  >
+                                    <Clock className="w-3 h-3" /> +10 Menit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      if (!window.confirm(`Force submit ujian ${a.user?.full_name}?`)) return;
+                                      await api.post(`/admin/attempts/${a.id}/force-submit`);
+                                      load();
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold"
+                                  >
+                                    Force Submit
+                                  </button>
+                                </>
+                              )}
+                              {a.status === 'FLAGGED' && (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    await api.post(`/admin/attempts/${a.id}/review`, { decision: 'APPROVE_TO_RANKING' });
+                                    load();
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                                >
+                                  Sahkan ke Ranking
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={async () => {
-                                  await api.post(`/admin/attempts/${a.id}/extend-time`, { extra_minutes: 10 });
+                                  if (!window.confirm(`Reset total sesi ujian ${a.user?.full_name}? Jawaban & hasil sebelumnya akan dihapus.`)) return;
+                                  await api.post(`/admin/attempts/${a.id}/reset`);
                                   load();
                                 }}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white text-blue-700 border border-blue-200 text-xs font-semibold hover:bg-blue-50"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white text-rose-700 border border-rose-200 text-xs font-semibold hover:bg-rose-100"
                               >
-                                <Clock className="w-3 h-3" /> +10 Menit
-                              </button>
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  if (!window.confirm(`Force submit ujian ${a.user?.full_name}?`)) return;
-                                  await api.post(`/admin/attempts/${a.id}/force-submit`);
-                                  load();
-                                }}
-                                className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold"
-                              >
-                                Force Submit
+                                <RefreshCw className="w-3 h-3" /> Reset Sesi
                               </button>
                             </>
                           )}
-                          {a.status === 'FLAGGED' && (
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                await api.post(`/admin/attempts/${a.id}/review`, { decision: 'APPROVE_TO_RANKING' });
-                                load();
-                              }}
-                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
-                            >
-                              Sahkan ke Ranking
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              if (!window.confirm(`Reset total sesi ujian ${a.user?.full_name}? Jawaban & hasil sebelumnya akan dihapus.`)) return;
-                              await api.post(`/admin/attempts/${a.id}/reset`);
-                              load();
-                            }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white text-rose-700 border border-rose-200 text-xs font-semibold hover:bg-rose-100"
-                          >
-                            <RefreshCw className="w-3 h-3" /> Reset Sesi
-                          </button>
                         </div>
                       </div>
                     );

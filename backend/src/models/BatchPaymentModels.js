@@ -40,6 +40,7 @@ const ExamBatch = sequelize.define('ExamBatch', {
   end_time: { type: DataTypes.TIME, allowNull: false },
   duration_minutes: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 100 },
   max_participants: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 100 },
+  dummy_seats: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
   registered_count: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
   registration_status: {
     type: DataTypes.ENUM('OPEN', 'FULL', 'CLOSED'),
@@ -142,10 +143,54 @@ const PaymentVerification = sequelize.define('PaymentVerification', {
   indexes: [{ fields: ['payment_id'] }],
 });
 
+const DummyParticipant = sequelize.define('DummyParticipant', {
+  id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+  slot_index: { type: DataTypes.INTEGER, allowNull: false, unique: true },
+  full_name: { type: DataTypes.STRING(120), allowNull: false },
+  formation_track: { type: DataTypes.STRING(40), allowNull: false, defaultValue: 'UMUM' },
+  is_active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
+}, {
+  tableName: 'dummy_participants',
+  timestamps: true,
+  createdAt: 'created_at',
+  updatedAt: 'updated_at',
+});
+
+const BatchDummyEntry = sequelize.define('BatchDummyEntry', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  batch_id: { type: DataTypes.UUID, allowNull: false },
+  dummy_participant_id: { type: DataTypes.INTEGER, allowNull: false },
+  display_order: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 1 },
+  status: {
+    type: DataTypes.ENUM('WAITING', 'IN_PROGRESS', 'SUBMITTED'),
+    allowNull: false,
+    defaultValue: 'WAITING',
+  },
+  twk_score: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  tiu_score: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  tkp_score: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  total_score: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  passed_all: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+  completion_seconds: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  seeded_at: { type: DataTypes.DATE, allowNull: true },
+}, {
+  tableName: 'batch_dummy_entries',
+  timestamps: true,
+  createdAt: 'created_at',
+  updatedAt: 'updated_at',
+  indexes: [
+    { fields: ['batch_id'] },
+    { fields: ['batch_id', 'status'] },
+    { unique: true, fields: ['batch_id', 'dummy_participant_id'] },
+  ],
+});
+
 module.exports = {
   ExamPeriod,
   ExamBatch,
   BatchRegistration,
   Payment,
   PaymentVerification,
+  DummyParticipant,
+  BatchDummyEntry,
 };

@@ -6,7 +6,7 @@ const ExamModels = require('./ExamModels');
 const SystemModels = require('./SystemModels');
 
 const { User, Role, Permission, UserRole, RolePermission, EmailVerification, PasswordReset } = UserModels;
-const { ExamPeriod, ExamBatch, BatchRegistration, Payment, PaymentVerification } = BatchPaymentModels;
+const { ExamPeriod, ExamBatch, BatchRegistration, Payment, PaymentVerification, DummyParticipant, BatchDummyEntry } = BatchPaymentModels;
 const { QuestionCategory, QuestionSubcategory, Question, QuestionOption, QuestionReport } = QuestionModels;
 const { ExamPackage, ExamPackageQuestion, ExamAttempt, ExamAnswer, ExamResult, ExamViolation, ExamActivityLog, ExamResultCategory, DrillingSession } = ExamModels;
 const { RankingSnapshot, Notification, SystemSetting, AuditLog, Voucher, VisitorSession, Referral } = SystemModels;
@@ -30,6 +30,12 @@ ExamBatch.belongsTo(ExamPeriod, { foreignKey: 'period_id', as: 'period' });
 
 ExamBatch.hasMany(BatchRegistration, { foreignKey: 'batch_id', as: 'registrations' });
 BatchRegistration.belongsTo(ExamBatch, { foreignKey: 'batch_id', as: 'batch' });
+
+ExamBatch.hasMany(BatchDummyEntry, { foreignKey: 'batch_id', as: 'dummyEntries', onDelete: 'CASCADE' });
+BatchDummyEntry.belongsTo(ExamBatch, { foreignKey: 'batch_id', as: 'batch' });
+
+DummyParticipant.hasMany(BatchDummyEntry, { foreignKey: 'dummy_participant_id', as: 'batchEntries' });
+BatchDummyEntry.belongsTo(DummyParticipant, { foreignKey: 'dummy_participant_id', as: 'dummyParticipant' });
 
 User.hasMany(BatchRegistration, { foreignKey: 'user_id', as: 'registrations' });
 BatchRegistration.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
@@ -126,6 +132,8 @@ module.exports = {
   BatchRegistration,
   Payment,
   PaymentVerification,
+  DummyParticipant,
+  BatchDummyEntry,
   QuestionCategory,
   QuestionSubcategory,
   Question,

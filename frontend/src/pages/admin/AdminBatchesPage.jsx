@@ -38,6 +38,7 @@ export function AdminBatchesPage() {
   const [periodForm, setPeriodForm] = useState(null);
   const [periodModal, setPeriodModal] = useState(null);
   const [batchModal, setBatchModal] = useState(null);
+  const [randomizeDailyDummy, setRandomizeDailyDummy] = useState(true);
 
   // Batch Participants & Reschedule modal
   const [participantsModal, setParticipantsModal] = useState(null);
@@ -61,7 +62,7 @@ export function AdminBatchesPage() {
   });
 
   const load = async () => {
-    const [bRes, pRes] = await Promise.all([api.get('/batches'), api.get('/admin/periods')]);
+    const [bRes, pRes] = await Promise.all([api.get('/admin/batches'), api.get('/admin/periods')]);
     setBatches(bRes.data.data || []);
     const pList = pRes.data.data || [];
     setPeriods(pList);
@@ -150,6 +151,7 @@ export function AdminBatchesPage() {
         period_id: activePeriodId,
         exam_date: examDate,
         count: 7,
+        randomize_dummy: randomizeDailyDummy,
       });
       alert(res.data.message);
       load();
@@ -189,6 +191,7 @@ export function AdminBatchesPage() {
           end_time: batchModal.end_time.length === 5 ? `${batchModal.end_time}:00` : batchModal.end_time,
           duration_minutes: effectiveDuration,
           max_participants: Number(batchModal.max_participants),
+          dummy_seats: Number(batchModal.dummy_seats || 0),
           is_free: Boolean(batchModal.is_free),
           schedule_mode: batchModal.schedule_mode || 'FIXED',
           access_code: batchModal.access_code?.trim() || undefined,
@@ -203,6 +206,7 @@ export function AdminBatchesPage() {
           end_time: batchModal.end_time.length === 5 ? `${batchModal.end_time}:00` : batchModal.end_time,
           duration_minutes: effectiveDuration,
           max_participants: Number(batchModal.max_participants),
+          dummy_seats: Number(batchModal.dummy_seats || 0),
           is_free: Boolean(batchModal.is_free),
           schedule_mode: batchModal.schedule_mode || 'FIXED',
           access_code: batchModal.access_code?.trim() || undefined,
@@ -320,6 +324,14 @@ export function AdminBatchesPage() {
             >
               + Generate 7 Batch Harian
             </button>
+            <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#525866] cursor-pointer select-none px-2">
+              <input
+                type="checkbox"
+                checked={randomizeDailyDummy}
+                onChange={(e) => setRandomizeDailyDummy(e.target.checked)}
+              />
+              <span>Dummy acak</span>
+            </label>
             <button
               type="button"
               onClick={() => {
@@ -336,6 +348,8 @@ export function AdminBatchesPage() {
                   end_time: '08:40',
                   duration_minutes: 100,
                   max_participants: 100,
+                  dummy_seats: 0,
+                  real_registered_count: 0,
                   is_free: false,
                   schedule_mode: 'FIXED',
                   access_code: '',
@@ -580,7 +594,12 @@ export function AdminBatchesPage() {
                       {isFree ? 'Gratis' : formatRupiah(batchPrice)}
                     </td>
                     <td className="py-3.5 px-4 text-center font-telemetry text-xs text-[#1E2030]">
-                      {b.registered_count}/{b.max_participants}
+                      <div>{b.registered_count}/{b.max_participants}</div>
+                      {Number(b.dummy_seats || 0) > 0 && (
+                        <div className="text-[10px] text-[#525866] mt-0.5">
+                          {b.real_registered_count ?? 0} Real · {b.dummy_seats} Dummy
+                        </div>
+                      )}
                     </td>
                     <td className="py-3.5 px-4">
                       <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
@@ -632,6 +651,8 @@ export function AdminBatchesPage() {
                             ...b,
                             start_time: formatTimeShort(b.start_time),
                             end_time: formatTimeShort(b.end_time),
+                            dummy_seats: Number(b.dummy_seats || 0),
+                            real_registered_count: Number(b.real_registered_count || 0),
                             access_code: b.access_code || '',
                             rules_mode: Array.isArray(b.rules_json) && b.rules_json.length > 0 ? 'MANUAL' : 'AUTO',
                             rules_text: Array.isArray(b.rules_json) ? b.rules_json.join('\n') : '',
@@ -792,6 +813,48 @@ export function AdminBatchesPage() {
                   <label className="block text-xs text-slate-500 mb-1">Kuota Maks (≤100)</label>
                   <input type="number" max="100" required value={batchModal.max_participants} onChange={(e) => setBatchModal({ ...batchModal, max_participants: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300" />
                 </div>
+                {(() => {
+                  const maxP = Math.min(100, Math.max(1, Number(batchModal.max_participants) || 100));
+                  const realCnt = Number(batchModal.real_registered_count || 0);
+                  const maxDummyAllowed = Math.max(0, maxP - realCnt);
+                  const currentDummy = Math.max(0, Math.min(maxDummyAllowed, Number(batchModal.dummy_seats || 0)));
+                  const remainingShown = Math.max(0, maxP - realCnt - currentDummy);
+                  return (
+                    <div className="col-span-2 p-3 rounded-xl bg-[#F8FAFC] border border-slate-200 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <label htmlFor="batch-dummy-seats" className="block text-xs font-bold text-[#1E2030]">
+                          Kursi Dummy Awal (0–{maxDummyAllowed})
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (maxDummyAllowed <= 0) return;
+                            const lo = Math.min(maxDummyAllowed, Math.max(15, Math.floor(maxDummyAllowed * 0.35)));
+                            const hi = Math.min(maxDummyAllowed, Math.max(lo, Math.floor(maxDummyAllowed * 0.85)));
+                            const picked = Math.floor(Math.random() * (hi - lo + 1)) + lo;
+                            setBatchModal({ ...batchModal, dummy_seats: picked });
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#EFF6FF] text-[#1D4ED8] border border-[#BFDBFE] text-[11px] font-bold hover:bg-[#DBEAFE]"
+                        >
+                          <RefreshCw className="w-3 h-3" />
+                          <span>Random</span>
+                        </button>
+                      </div>
+                      <input
+                        id="batch-dummy-seats"
+                        type="number"
+                        min="0"
+                        max={maxDummyAllowed}
+                        value={batchModal.dummy_seats ?? 0}
+                        onChange={(e) => setBatchModal({ ...batchModal, dummy_seats: e.target.value })}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-telemetry"
+                      />
+                      <p className="text-[11px] text-[#525866] font-telemetry">
+                        Tampil ke peserta: <strong>Sisa {remainingShown} kursi</strong> ({realCnt} real + {currentDummy} dummy dari {maxP}). Saat TO berjalan, leaderboard otomatis terisi {maxP}.
+                      </p>
+                    </div>
+                  );
+                })()}
                 <div className="col-span-2 grid grid-cols-2 gap-3 items-center">
                   <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
                     <input type="checkbox" checked={Boolean(batchModal.is_free)} onChange={(e) => setBatchModal({ ...batchModal, is_free: e.target.checked })} />
@@ -906,13 +969,26 @@ export function AdminBatchesPage() {
                     ) : participantsModal.participants.map((r) => (
                       <tr key={r.id}>
                         <td className="p-3">
-                          <p className="font-bold text-slate-900">{r.user?.full_name}</p>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="font-bold text-slate-900">{r.user?.full_name}</p>
+                            {r.is_dummy && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                DUMMY
+                              </span>
+                            )}
+                          </div>
                           <p className="text-slate-500">{r.user?.email} • {r.registration_code}</p>
                         </td>
                         <td className="p-3"><Badge variant="blue">{r.formation_track || 'UMUM'}</Badge></td>
                         <td className="p-3">
-                          <Badge variant={r.status === 'APPROVED' ? 'green' : r.status === 'RESERVED' ? 'yellow' : 'red'}>{r.status}</Badge>
-                          {r.payment && <span className="block text-[11px] text-slate-500 mt-0.5">{formatRupiah(r.payment.total_amount)}</span>}
+                          {r.is_dummy ? (
+                            <span className="text-[11px] text-slate-400">Simulasi Kuota</span>
+                          ) : (
+                            <>
+                              <Badge variant={r.status === 'APPROVED' ? 'green' : r.status === 'RESERVED' ? 'yellow' : 'red'}>{r.status}</Badge>
+                              {r.payment && <span className="block text-[11px] text-slate-500 mt-0.5">{formatRupiah(r.payment.total_amount)}</span>}
+                            </>
+                          )}
                         </td>
                         <td className="p-3">
                           {r.attempt ? (
@@ -922,7 +998,9 @@ export function AdminBatchesPage() {
                           )}
                         </td>
                         <td className="p-3">
-                          {!r.attempt ? (
+                          {r.is_dummy ? (
+                            <span className="text-slate-400">-</span>
+                          ) : !r.attempt ? (
                             <div className="flex items-center gap-1.5">
                               <select
                                 value={rescheduleTargets[r.id] || ''}

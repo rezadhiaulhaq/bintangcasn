@@ -21,6 +21,7 @@ const {
   getLandingPackagesConfig,
   normalizePackagePlan,
 } = require('../utils/bundleModuleConfig');
+const { computeBatchOccupancy } = require('./dummyBatchService');
 
 function normalizeReferralCode(rawCode) {
   return String(rawCode || '')
@@ -197,19 +198,20 @@ async function releaseExpiredReservations(io = null) {
           },
           transaction: tx,
         });
+        const occ = computeBatchOccupancy(batch, activeCount);
         await batch.update(
           {
-            registered_count: activeCount,
-            registration_status: activeCount >= batch.max_participants ? 'FULL' : 'OPEN',
+            registered_count: occ.totalOccupied,
+            registration_status: occ.isFull ? 'FULL' : 'OPEN',
           },
           { transaction: tx }
         );
         if (io) {
           io.emit('batch:updated', {
             batchId: batch.id,
-            registered_count: activeCount,
+            registered_count: occ.totalOccupied,
             max_participants: batch.max_participants,
-            registration_status: activeCount >= batch.max_participants ? 'FULL' : 'OPEN',
+            registration_status: occ.isFull ? 'FULL' : 'OPEN',
           });
         }
       }
@@ -348,9 +350,13 @@ async function registerForBatch({
       transaction: tx,
     });
 
-    if (activeCount >= batch.max_participants || batch.registration_status === 'CLOSED') {
+    const occBefore = computeBatchOccupancy(batch, activeCount);
+    if (occBefore.isFull || batch.registration_status === 'CLOSED') {
       await batch.update(
-        { registered_count: activeCount, registration_status: activeCount >= batch.max_participants ? 'FULL' : batch.registration_status },
+        {
+          registered_count: occBefore.totalOccupied,
+          registration_status: occBefore.isFull ? 'FULL' : batch.registration_status,
+        },
         { transaction: tx }
       );
       await tx.commit();
@@ -437,8 +443,9 @@ async function registerForBatch({
       { transaction: tx }
     );
 
-    const newCount = activeCount + 1;
-    const newStatus = newCount >= batch.max_participants ? 'FULL' : 'OPEN';
+    const occAfter = computeBatchOccupancy(batch, activeCount + 1);
+    const newCount = occAfter.totalOccupied;
+    const newStatus = occAfter.isFull ? 'FULL' : 'OPEN';
     await batch.update({ registered_count: newCount, registration_status: newStatus }, { transaction: tx });
 
     await tx.commit();

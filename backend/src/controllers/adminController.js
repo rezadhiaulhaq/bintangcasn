@@ -23,6 +23,8 @@ const {
   AuditLog,
   Voucher,
   Referral,
+  DummyParticipant,
+  BatchDummyEntry,
 } = require('../models');
 const { sendPaymentConfirmedEmail, sendMail, verifySmtpConnection, getEffectiveSmtpConfig, resetTransporter } = require('../utils/mailer');
 const { DEFAULT_BATCH_RULES, generateBatchAccessCode, normalizeRulesInput } = require('../utils/batchDefaults');
@@ -42,6 +44,11 @@ const { sendWhatsApp } = require('../services/whatsappService');
 const { delCache } = require('../services/cacheService');
 const { generateOrGetPackageForBatch } = require('../services/questionPackageService');
 const { finalizeAndScoreAttempt } = require('../services/scoringService');
+const {
+  computeBatchOccupancy,
+  countRealActiveRegistrations,
+  syncDummyProgressForBatch,
+} = require('../services/dummyBatchService');
 
 async function getDashboardStats(req, res) {
   try {
@@ -220,6 +227,69 @@ async function deleteUser(req, res) {
   }
 }
 
+async function listBatches(req, res) {
+  try {
+    const { date, period_id } = req.query;
+    const where = {};
+    if (date) where.exam_date = date;
+    if (period_id) where.period_id = period_id;
+
+    const batches = await ExamBatch.findAll({
+      where,
+      include: [
+        {
+          model: ExamPeriod,
+          as: 'period',
+          attributes: ['id', 'name', 'year', 'duration_minutes', 'price', 'is_free', 'exam_type', 'formation_tracks_json'],
+        },
+      ],
+      order: [
+        ['exam_date', 'ASC'],
+        ['batch_number', 'ASC'],
+      ],
+    });
+
+    const batchIds = batches.map((b) => b.id);
+    let realMap = {};
+    let dummySeededMap = {};
+    if (batchIds.length > 0) {
+      const [realRows, dummyRows] = await Promise.all([
+        BatchRegistration.findAll({
+          where: {
+            batch_id: { [Op.in]: batchIds },
+            status: { [Op.in]: ['RESERVED', 'WAITING_VERIFICATION', 'APPROVED'] },
+          },
+          attributes: ['batch_id', [fn('COUNT', col('id')), 'cnt']],
+          group: ['batch_id'],
+          raw: true,
+        }),
+        BatchDummyEntry.findAll({
+          where: { batch_id: { [Op.in]: batchIds }, status: 'SUBMITTED' },
+          attributes: ['batch_id', [fn('COUNT', col('id')), 'cnt']],
+          group: ['batch_id'],
+          raw: true,
+        }),
+      ]);
+      realMap = Object.fromEntries(realRows.map((r) => [r.batch_id, Number(r.cnt || 0)]));
+      dummySeededMap = Object.fromEntries(dummyRows.map((r) => [r.batch_id, Number(r.cnt || 0)]));
+    }
+
+    const enriched = batches.map((b) => {
+      const plain = b.toJSON();
+      return {
+        ...plain,
+        real_registered_count: realMap[plain.id] || 0,
+        dummy_seeded_count: dummySeededMap[plain.id] || 0,
+      };
+    });
+
+    return res.json({ success: true, data: enriched });
+  } catch (err) {
+    console.error('listBatches error:', err);
+    return res.status(500).json({ success: false, message: 'Gagal mengambil daftar batch.' });
+  }
+}
+
 async function createBatch(req, res) {
   try {
     const {
@@ -231,6 +301,7 @@ async function createBatch(req, res) {
       end_time,
       duration_minutes = 100,
       max_participants = 100,
+      dummy_seats = 0,
       price,
       is_free = false,
       schedule_mode = 'FIXED',
@@ -261,6 +332,8 @@ async function createBatch(req, res) {
       scheduleMode: schedule_mode || 'FIXED',
       endTimeProvided: end_time !== undefined && end_time !== null && String(end_time).trim() !== '',
     });
+    const cappedMax = Math.min(100, Math.max(1, Number(max_participants || 100)));
+    const cappedDummy = Math.max(0, Math.min(cappedMax, Number(dummy_seats || 0)));
     const batch = await ExamBatch.create({
       period_id,
       name: name || `Batch ${batchNum}`,
@@ -269,13 +342,15 @@ async function createBatch(req, res) {
       start_time: normalizedSchedule.start_time,
       end_time: normalizedSchedule.end_time,
       duration_minutes: normalizedSchedule.duration_minutes,
-      max_participants: Math.min(100, Number(max_participants || 100)),
+      max_participants: cappedMax,
+      dummy_seats: cappedDummy,
+      registered_count: cappedDummy,
       price: price ? Number(price) : null,
       is_free: Boolean(is_free),
       schedule_mode: schedule_mode || 'FIXED',
       access_code: (access_code && String(access_code).trim()) || generateBatchAccessCode(),
       rules_json: normalizeRulesInput(rules_json, rules_mode),
-      registration_status: 'OPEN',
+      registration_status: cappedDummy >= cappedMax ? 'FULL' : 'OPEN',
       exam_status: 'SCHEDULED',
     });
     const io = req.app.get('io');
@@ -473,7 +548,7 @@ async function deletePeriod(req, res) {
 async function generateDailyBatches(req, res) {
   const tx = await sequelize.transaction();
   try {
-    const { period_id, exam_date, count = 7, max_participants = 100, duration_minutes = 100 } = req.body;
+    const { period_id, exam_date, count = 7, max_participants = 100, duration_minutes = 100, randomize_dummy = false, dummy_seats = 0 } = req.body;
     const cappedCount = Math.min(7, Math.max(1, parseInt(count, 10)));
     const cappedMax = Math.min(100, Math.max(1, parseInt(max_participants, 10)));
 
@@ -500,6 +575,9 @@ async function generateDailyBatches(req, res) {
     for (let i = 0; i < cappedCount; i++) {
       const batchNum = existingCount + i + 1;
       const [start, end] = defaultSlots[batchNum - 1] || ['07:00:00', '08:40:00'];
+      const batchDummySeats = randomize_dummy
+        ? Math.min(cappedMax - 5, crypto.randomInt(Math.min(30, cappedMax), Math.max(31, Math.min(82, cappedMax - 5))))
+        : Math.max(0, Math.min(cappedMax, Number(dummy_seats || 0)));
       const b = await ExamBatch.create(
         {
           period_id,
@@ -510,8 +588,9 @@ async function generateDailyBatches(req, res) {
           end_time: end,
           duration_minutes,
           max_participants: cappedMax,
-          registered_count: 0,
-          registration_status: 'OPEN',
+          dummy_seats: batchDummySeats,
+          registered_count: batchDummySeats,
+          registration_status: batchDummySeats >= cappedMax ? 'FULL' : 'OPEN',
           exam_status: 'SCHEDULED',
           access_code: generateBatchAccessCode(),
           rules_json: [...DEFAULT_BATCH_RULES],
@@ -534,8 +613,22 @@ async function updateBatch(req, res) {
     const batch = await ExamBatch.findByPk(req.params.id);
     if (!batch) return res.status(404).json({ success: false, message: 'Batch tidak ditemukan.' });
     const payload = { ...req.body };
-    if (payload.max_participants && payload.max_participants > 100) {
-      payload.max_participants = 100;
+    const nextMax = payload.max_participants
+      ? Math.min(100, Math.max(1, Number(payload.max_participants)))
+      : Math.min(100, Math.max(1, Number(batch.max_participants || 100)));
+    payload.max_participants = nextMax;
+
+    const realActiveCount = await countRealActiveRegistrations(batch.id);
+    if (payload.dummy_seats !== undefined) {
+      const requestedDummy = Math.max(0, Math.round(Number(payload.dummy_seats) || 0));
+      const maxAllowedDummy = Math.max(0, nextMax - realActiveCount);
+      if (requestedDummy > maxAllowedDummy) {
+        return res.status(400).json({
+          success: false,
+          message: `Kursi dummy maksimal ${maxAllowedDummy} karena sudah ada ${realActiveCount} peserta real terdaftar.`,
+        });
+      }
+      payload.dummy_seats = requestedDummy;
     }
     if (payload.rules_mode || payload.rules_json !== undefined) {
       payload.rules_json = normalizeRulesInput(payload.rules_json, payload.rules_mode || 'MANUAL');
@@ -567,6 +660,16 @@ async function updateBatch(req, res) {
       payload.duration_minutes = normalizedSchedule.duration_minutes;
     }
     delete payload.rules_mode;
+    const effectiveDummy =
+      payload.dummy_seats !== undefined ? payload.dummy_seats : Number(batch.dummy_seats || 0);
+    const occ = computeBatchOccupancy(
+      { max_participants: nextMax, dummy_seats: effectiveDummy, registration_status: payload.registration_status ?? batch.registration_status },
+      realActiveCount
+    );
+    payload.registered_count = occ.totalOccupied;
+    if (payload.registration_status === undefined && batch.exam_status !== 'COMPLETED' && batch.registration_status !== 'CLOSED') {
+      payload.registration_status = occ.isFull ? 'FULL' : 'OPEN';
+    }
     await batch.update(payload);
     const io = req.app.get('io');
 
@@ -603,13 +706,16 @@ async function updateBatch(req, res) {
 
     // If admin manually closes/completes the batch, auto-submit any remaining IN_PROGRESS attempts
     if (payload.exam_status === 'COMPLETED') {
-      const { finalizeAndScoreAttempt } = require('../services/scoringService');
       const openAttempts = await ExamAttempt.findAll({
         where: { batch_id: batch.id, status: 'IN_PROGRESS' },
       });
       for (const att of openAttempts) {
         await finalizeAndScoreAttempt({ attemptId: att.id, autoSubmitted: true, io });
       }
+    }
+
+    if (['ONGOING', 'COMPLETED'].includes(batch.exam_status) && Number(batch.dummy_seats || 0) > 0) {
+      await syncDummyProgressForBatch(batch, io);
     }
 
     if (io) {
@@ -797,10 +903,11 @@ async function verifyPayment(req, res) {
         },
         transaction: tx,
       });
+      const occ = computeBatchOccupancy(batch, activeCount);
       await batch.update(
         {
-          registered_count: activeCount,
-          registration_status: activeCount >= batch.max_participants ? 'FULL' : 'OPEN',
+          registered_count: occ.totalOccupied,
+          registration_status: occ.isFull ? 'FULL' : 'OPEN',
         },
         { transaction: tx }
       );
@@ -1074,11 +1181,54 @@ async function getMonitoring(req, res) {
       waitingParticipants = regs.map((r) => r.toJSON());
     }
 
+    let dummyMonitoringEntries = [];
+    if (batch_id && (!status || ['IN_PROGRESS', 'SUBMITTED'].includes(status))) {
+      const dummyWhere = {
+        batch_id,
+        status: status ? status : { [Op.in]: ['IN_PROGRESS', 'SUBMITTED'] },
+      };
+      const dummies = await BatchDummyEntry.findAll({
+        where: dummyWhere,
+        include: [
+          { model: DummyParticipant, as: 'dummyParticipant', attributes: ['id', 'full_name', 'slot_index'] },
+          { model: ExamBatch, as: 'batch', attributes: ['id', 'name', 'exam_date', 'start_time', 'duration_minutes'] },
+        ],
+        order: [['display_order', 'ASC']],
+      });
+      dummyMonitoringEntries = dummies.map((d) => ({
+        id: `dummy-attempt-${d.id}`,
+        batch_id: d.batch_id,
+        user_id: `dummy-${d.dummy_participant_id}`,
+        status: d.status,
+        is_dummy: true,
+        is_flagged: false,
+        is_cheating: false,
+        violation_count: 0,
+        connection_status: d.status === 'IN_PROGRESS' ? 'ONLINE' : 'OFFLINE',
+        answered_count: d.status === 'SUBMITTED' ? 110 : 0,
+        total_questions: 110,
+        recent_violations: [],
+        user: {
+          id: `dummy-${d.dummy_participant_id}`,
+          full_name: d.dummyParticipant?.full_name || 'Peserta Dummy',
+          email: `Peserta Dummy #${d.dummyParticipant?.slot_index || d.display_order}`,
+        },
+        batch: d.batch ? d.batch.toJSON() : null,
+        result:
+          d.status === 'SUBMITTED'
+            ? { total_score: d.total_score, passed_all: d.passed_all }
+            : null,
+      }));
+    }
+
     return res.json({
       success: true,
       data: {
-        attempts: enrichedAttempts,
-        totalAttempts: count,
+        attempts: [
+          ...enrichedAttempts.map((a) => ({ ...a, is_dummy: false })),
+          ...dummyMonitoringEntries,
+        ],
+        totalAttempts: count + dummyMonitoringEntries.length,
         page: pageNum,
         totalPages: Math.max(1, Math.ceil(count / limitNum)),
         violations,
@@ -1324,22 +1474,51 @@ async function listBatchParticipants(req, res) {
     const batch = await ExamBatch.findByPk(req.params.id);
     if (!batch) return res.status(404).json({ success: false, message: 'Batch tidak ditemukan.' });
 
-    const regs = await BatchRegistration.findAll({
-      where: { batch_id: batch.id },
-      include: [
-        { model: User, as: 'user', attributes: ['id', 'full_name', 'email', 'whatsapp'] },
-        { model: Payment, as: 'payment', attributes: ['id', 'transaction_code', 'status', 'total_amount', 'voucher_code'] },
-        {
-          model: ExamAttempt,
-          as: 'attempt',
-          attributes: ['id', 'status', 'violation_count'],
-          include: [{ model: ExamResult, as: 'result', attributes: ['total_score', 'passed_all'] }],
-        },
-      ],
-      order: [['created_at', 'DESC']],
-    });
+    const [regs, dummyEntries] = await Promise.all([
+      BatchRegistration.findAll({
+        where: { batch_id: batch.id },
+        include: [
+          { model: User, as: 'user', attributes: ['id', 'full_name', 'email', 'whatsapp'] },
+          { model: Payment, as: 'payment', attributes: ['id', 'transaction_code', 'status', 'total_amount', 'voucher_code'] },
+          {
+            model: ExamAttempt,
+            as: 'attempt',
+            attributes: ['id', 'status', 'violation_count'],
+            include: [{ model: ExamResult, as: 'result', attributes: ['total_score', 'passed_all'] }],
+          },
+        ],
+        order: [['created_at', 'DESC']],
+      }),
+      BatchDummyEntry.findAll({
+        where: { batch_id: batch.id },
+        include: [{ model: DummyParticipant, as: 'dummyParticipant', attributes: ['id', 'full_name', 'slot_index', 'formation_track'] }],
+        order: [['display_order', 'ASC']],
+      }),
+    ]);
 
-    return res.json({ success: true, data: { batch, participants: regs } });
+    const realParticipants = regs.map((r) => ({ ...r.toJSON(), is_dummy: false }));
+    const dummyParticipants = dummyEntries.map((d) => ({
+      id: `dummy-reg-${d.id}`,
+      registration_code: `DUMMY-${String(d.dummyParticipant?.slot_index || d.display_order).padStart(3, '0')}`,
+      status: d.status === 'SUBMITTED' ? 'APPROVED' : 'APPROVED',
+      formation_track: d.dummyParticipant?.formation_track || 'UMUM',
+      is_dummy: true,
+      user: {
+        id: `dummy-${d.dummy_participant_id}`,
+        full_name: d.dummyParticipant?.full_name || 'Peserta Dummy',
+        email: 'Peserta Dummy',
+        whatsapp: '-',
+      },
+      payment: null,
+      attempt: {
+        id: `dummy-attempt-${d.id}`,
+        status: d.status,
+        violation_count: 0,
+        result: d.status === 'SUBMITTED' ? { total_score: d.total_score, passed_all: d.passed_all } : null,
+      },
+    }));
+
+    return res.json({ success: true, data: { batch, participants: [...realParticipants, ...dummyParticipants] } });
   } catch (err) {
     return res.status(500).json({ success: false, message: 'Gagal memuat peserta batch.' });
   }
@@ -1385,7 +1564,8 @@ async function rescheduleRegistration(req, res) {
       },
       transaction: tx,
     });
-    if (targetActive >= targetBatch.max_participants) {
+    const targetOccBefore = computeBatchOccupancy(targetBatch, targetActive);
+    if (targetOccBefore.isFull) {
       await tx.rollback();
       return res.status(409).json({ success: false, message: 'Kuota batch tujuan sudah penuh.' });
     }
@@ -1398,8 +1578,9 @@ async function rescheduleRegistration(req, res) {
         where: { batch_id: b.id, status: { [Op.in]: ['RESERVED', 'WAITING_VERIFICATION', 'APPROVED'] } },
         transaction: tx,
       });
+      const bOcc = computeBatchOccupancy(b, cnt);
       await b.update(
-        { registered_count: cnt, registration_status: cnt >= b.max_participants ? 'FULL' : 'OPEN' },
+        { registered_count: bOcc.totalOccupied, registration_status: bOcc.isFull ? 'FULL' : 'OPEN' },
         { transaction: tx }
       );
     }
@@ -2389,6 +2570,7 @@ module.exports = {
   createPeriod,
   updatePeriod,
   deletePeriod,
+  listBatches,
   createBatch,
   generateDailyBatches,
   updateBatch,
