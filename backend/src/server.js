@@ -1,6 +1,7 @@
 const http = require('http');
 const { Server } = require('socket.io');
 const env = require('./config/env');
+const { createSocketCorsConfig } = require('./utils/corsConfig');
 const app = require('./app');
 const { sequelize } = require('./models');
 const { setupSockets } = require('./sockets');
@@ -13,17 +14,7 @@ async function bootstrap() {
 
     const server = http.createServer(app);
     const io = new Server(server, {
-      cors: {
-        origin: (origin, callback) => {
-          if (!origin) return callback(null, true);
-          if (origin === env.corsOrigin) return callback(null, true);
-          if (env.nodeEnv !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
-            return callback(null, true);
-          }
-          return callback(new Error('Not allowed by CORS'));
-        },
-        credentials: true,
-      },
+      cors: createSocketCorsConfig(),
     });
 
     if (process.env.REDIS_URL) {
