@@ -11,6 +11,13 @@ import api, { BASE_ORIGIN } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import { formatRupiah, formatTimeShort, formatSeconds, isBatchOpenForRegistration } from '../utils/formatters';
 import { captureReferralFromSearch, getInitialReferralState, normalizeReferralCode, setStoredReferralCode } from '../utils/referral';
+import {
+  getPlanDefaultValue,
+  trackMetaEvent,
+  trackMetaInitiateCheckout,
+  trackMetaPurchase,
+  trackMetaViewContent,
+} from '../utils/metaPixel';
 import CustomSelect, { buildBatchSelectOption } from '../components/CustomSelect';
 import PublicNavbar from '../components/PublicNavbar';
 import BrandLogo from '../components/BrandLogo';
@@ -169,6 +176,10 @@ export function RegisterPage() {
 
   useEffect(() => {
     trackRegisterEvent({ viewed_form: true });
+    trackMetaViewContent({
+      contentName: initialPlan,
+      value: getPlanDefaultValue(initialPlan),
+    });
   }, []);
 
   const { register, handleSubmit, watch, getValues, formState: { errors, isSubmitting } } = useForm({
@@ -267,6 +278,12 @@ export function RegisterPage() {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
       setProofUploaded(true);
+      trackMetaPurchase({
+        plan: checkoutResult?.payment?.package_plan || selectedPlan,
+        batchName: checkoutResult?.batch?.name,
+        value: Number(checkoutResult?.payment?.total_amount || getPlanDefaultValue(selectedPlan)),
+        paymentId: checkoutResult?.payment?.id,
+      });
       await refreshParticipantAccess();
       navigate('/dashboard', { replace: true });
     } catch (err) {
@@ -341,6 +358,25 @@ export function RegisterPage() {
       if (data.qrisInfo) setQrisInfo(data.qrisInfo);
       setCheckoutResult(data);
       const chosenBatch = batches.find((b) => b.id === selectedBatchId);
+      const checkoutValue = Number(data?.payment?.total_amount || getPlanDefaultValue(selectedPlan));
+      trackMetaEvent('CompleteRegistration', {
+        content_name: chosenBatch?.name || selectedPlan,
+        currency: 'IDR',
+        value: checkoutValue,
+      });
+      trackMetaInitiateCheckout({
+        plan: selectedPlan,
+        batchName: chosenBatch?.name,
+        value: checkoutValue,
+      });
+      if (data?.autoApproved) {
+        trackMetaPurchase({
+          plan: selectedPlan,
+          batchName: chosenBatch?.name,
+          value: checkoutValue,
+          paymentId: data?.payment?.id,
+        });
+      }
       trackRegisterEvent({
         viewed_form: true,
         started_form: true,

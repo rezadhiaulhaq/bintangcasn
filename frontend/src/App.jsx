@@ -2,6 +2,7 @@ import React, { Component, Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { captureReferralFromSearch } from './utils/referral';
+import { trackMetaPageView } from './utils/metaPixel';
 import LandingPage from './pages/LandingPage';
 import { LoginPage, RegisterPage, VerifyEmailPage, ForgotPasswordPage, ResetPasswordPage } from './pages/AuthPages';
 
@@ -100,6 +101,9 @@ function ReferralTracker() {
   useEffect(() => {
     captureReferralFromSearch(location.search);
   }, [location.search]);
+  useEffect(() => {
+    trackMetaPageView();
+  }, [location.pathname, location.search]);
   return null;
 }
 

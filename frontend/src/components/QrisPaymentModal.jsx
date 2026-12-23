@@ -11,6 +11,7 @@ import QrisDownloadButton, { resolveQrisImageUrl } from './QrisDownloadButton';
 import ProofUploadConfirm from './ProofUploadConfirm';
 import api from '../services/api';
 import { formatRupiah, formatSeconds, formatTimeShort } from '../utils/formatters';
+import { getPlanDefaultValue, trackMetaPurchase } from '../utils/metaPixel';
 
 function getPaymentModalStatusMeta(status) {
   switch (status) {
@@ -105,6 +106,12 @@ export default function QrisPaymentModal({
         ? { ...payment, ...res.data.data, batch: payment.batch }
         : { ...payment, status: 'WAITING_VERIFICATION', payer_notes: payerNotes.trim() || payment.payer_notes };
       setPayment(updated);
+      trackMetaPurchase({
+        plan: updated?.package_plan,
+        batchName: updated?.batch?.name,
+        value: Number(updated?.total_amount || getPlanDefaultValue(updated?.package_plan)),
+        paymentId: updated?.id,
+      });
       setFeedback({
         type: 'success',
         text: 'Bukti transfer berhasil diunggah! Status transaksi Anda kini Menunggu Verifikasi Admin.',

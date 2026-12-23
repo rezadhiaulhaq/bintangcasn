@@ -11,6 +11,13 @@ import api, { BASE_ORIGIN } from '../services/api';
 import { getSocket } from '../services/socket';
 import { formatRupiah, formatSeconds, formatTimeShort, isBatchOpenForRegistration } from '../utils/formatters';
 import { captureReferralFromSearch, getInitialReferralState, normalizeReferralCode, setStoredReferralCode } from '../utils/referral';
+import {
+  getPlanDefaultValue,
+  trackMetaEvent,
+  trackMetaInitiateCheckout,
+  trackMetaPurchase,
+  trackMetaViewContent,
+} from '../utils/metaPixel';
 import { useAuth } from '../contexts/AuthContext';
 import CustomSelect, { buildBatchSelectOption } from '../components/CustomSelect';
 import PublicNavbar from '../components/PublicNavbar';
@@ -562,6 +569,25 @@ export default function LandingPage() {
       establishSession(data);
       if (data.qrisInfo) setQrisInfo(data.qrisInfo);
       setCheckoutResult(data);
+      const checkoutValue = Number(data?.payment?.total_amount || getPlanDefaultValue(selectedPlan));
+      trackMetaEvent('CompleteRegistration', {
+        content_name: selectedBookingBatch?.name || selectedPlan,
+        currency: 'IDR',
+        value: checkoutValue,
+      });
+      trackMetaInitiateCheckout({
+        plan: selectedPlan,
+        batchName: selectedBookingBatch?.name,
+        value: checkoutValue,
+      });
+      if (data?.autoApproved) {
+        trackMetaPurchase({
+          plan: selectedPlan,
+          batchName: selectedBookingBatch?.name,
+          value: checkoutValue,
+          paymentId: data?.payment?.id,
+        });
+      }
       trackAnalytics({
         submitted_form: true,
         started_form: true,
@@ -597,6 +623,12 @@ export default function LandingPage() {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
       setProofUploaded(true);
+      trackMetaPurchase({
+        plan: checkoutResult?.payment?.package_plan || selectedPlan,
+        batchName: checkoutResult?.batch?.name,
+        value: Number(checkoutResult?.payment?.total_amount || getPlanDefaultValue(selectedPlan)),
+        paymentId: checkoutResult?.payment?.id,
+      });
     } catch (err) {
       setBookingError(err.response?.data?.message || 'Gagal mengunggah bukti pembayaran.');
     } finally {
@@ -605,7 +637,13 @@ export default function LandingPage() {
   };
 
   const scrollToForm = (e, plan) => {
-    if (plan) setSelectedPlan(plan);
+    if (plan) {
+      setSelectedPlan(plan);
+      trackMetaViewContent({
+        contentName: plan,
+        value: getPlanDefaultValue(plan),
+      });
+    }
     const el = document.getElementById('form-booking');
     if (el) {
       e.preventDefault();
